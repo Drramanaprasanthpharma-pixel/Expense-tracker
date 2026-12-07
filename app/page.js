@@ -10,19 +10,17 @@ const METHODS = ["Cash","UPI","Credit Card","Debit Card","Bank Transfer","Net Ba
 const COLORS = ["#10b981","#3b82f6","#f59e0b","#ef4444","#8b5cf6","#ec4899","#14b8a6","#f97316"];
 
 function Auth() {
-  const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [mode, setMode] = useState("in"), [msg, setMsg] = useState("");
+  const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [msg, setMsg] = useState("");
   async function go() {
-    const fn = mode === "in" ? supabase.auth.signInWithPassword : supabase.auth.signUp;
-    const { error } = await fn.call(supabase.auth, { email, password });
-    setMsg(error ? error.message : mode === "up" ? "Check your email to confirm, then sign in." : "");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setMsg(error ? error.message : "");
   }
   return (
     <main className="mx-auto max-w-sm p-6 space-y-3">
       <h1 className="text-2xl font-bold">Smart Expense Tracker</h1>
       <input className="inp" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
       <input className="inp" type="password" placeholder="Password (min 6)" value={password} onChange={e => setPassword(e.target.value)} />
-      <button className="btn w-full" onClick={go}>{mode === "in" ? "Sign in" : "Create account"}</button>
-      <button className="text-sm underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>{mode === "in" ? "New here? Sign up" : "Have an account? Sign in"}</button>
+      <button className="btn w-full" onClick={go}>Sign in</button>
       {msg && <p className="text-sm text-red-500">{msg}</p>}
     </main>
   );
