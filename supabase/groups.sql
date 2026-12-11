@@ -130,3 +130,14 @@ declare gid uuid; owner uuid; begin
 
 revoke all on function create_group, join_group, regenerate_group_code, remove_member, add_group_expense, record_settlement, delete_group_entry from public;
 grant execute on function create_group, join_group, regenerate_group_code, remove_member, add_group_expense, record_settlement, delete_group_entry to authenticated;
+
+-- Hardening: Supabase grants EXECUTE to anon by default, so revoke it explicitly. Signed-in users keep the RPCs and the RLS helper functions.
+revoke execute on function
+  create_group(text,text,int), join_group(text), regenerate_group_code(uuid), remove_member(uuid,uuid),
+  add_group_expense(uuid,text,numeric,text,uuid,date,text,text,uuid,jsonb),
+  record_settlement(uuid,uuid,uuid,numeric,date,uuid), delete_group_entry(text,uuid),
+  is_group_member(uuid), is_group_admin(uuid), shares_group(uuid)
+from anon, public;
+revoke execute on function handle_new_user() from anon, authenticated, public;
+alter function gen_group_code() set search_path = public;
+revoke execute on function gen_group_code() from anon, authenticated, public;
