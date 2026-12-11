@@ -6,4 +6,8 @@ Included: auth, income/expense entry, dashboard + category pie, search/delete, f
 Not yet built: invitations & roles UI, budgets/goals UI, reports/exports, recurring, notifications, receipts, dark-mode toggle, demo data.
 
 ## Group expenses
-Run `supabase/groups.sql` once in the Supabase SQL editor (after schema.sql). No new environment variables. Calculation tests: `node scripts/test-groups.mjs`.
+Added: Individual / Group mode switch, groups with invite codes, equal and custom splits, balances, settlement suggestions, monthly view.
+1. In the Supabase SQL editor, run `supabase/groups.sql` once, after `supabase/schema.sql`. It is additive and leaves existing tables untouched.
+2. No new environment variables: the same `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. In Vercel tick Production and Preview.
+3. Calculation tests: `node scripts/test-groups.mjs`.
+Accounts: sign-up is disabled on the login screen, so create users in Supabase under Authentication, Users, Add user.
