@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
-import { Home, PlusCircle, List, Users, LogOut, Trash2 } from "lucide-react";
+import { Home, PlusCircle, List, Users, Share2, LogOut, Trash2 } from "lucide-react";
+import Groups from "./groups";
 import { supabase, todayIST, fmtDate, inr } from "@/lib/supabase";
 
 const CATS = ["Food & Groceries","Vegetables & Fruits","Milk & Dairy","Rent","Electricity","Water Bill","Gas","Internet & Mobile","Transportation","Petrol & Diesel","Medical & Healthcare","Education & School Fees","Shopping","Entertainment","Travel","Insurance","EMI & Loans","House Maintenance","Personal Expenses","Other"];
@@ -117,13 +118,14 @@ export default function App() {
   useEffect(() => { if (session) load(); }, [session, load]);
   if (!ready) return null;
   if (!session) return <Auth />;
-  const tabs = [["home", Home, "Dashboard"], ["add", PlusCircle, "Add"], ["tx", List, "Transactions"], ["fam", Users, "Family"]];
+  const tabs = [["home", Home, "Dashboard"], ["add", PlusCircle, "Add"], ["tx", List, "Transactions"], ["fam", Users, "Family"], ["grp", Share2, "Groups"]];
   return (
     <main className="mx-auto max-w-2xl p-4 pb-24 space-y-4">
       <div className="flex justify-between items-center"><h1 className="text-xl font-bold">₹ Expense Tracker</h1><button onClick={() => supabase.auth.signOut()} aria-label="Sign out"><LogOut size={18} /></button></div>
       {tab === "home" && <Dashboard tx={tx} />}
       {tab === "add" && <AddForm family={family} onSaved={() => { load(); setTab("home"); }} />}
       {tab === "tx" && <Transactions tx={tx} uid={session.user.id} onChange={load} />}
+      {tab === "grp" && <Groups uid={session.user.id} />}
       {tab === "fam" && <Family family={family} refresh={load} />}
       <nav className="fixed bottom-0 inset-x-0 flex justify-around bg-white dark:bg-slate-800 border-t py-2">
         {tabs.map(([k, Icon, l]) => <button key={k} onClick={() => setTab(k)} className={`flex flex-col items-center text-xs ${tab === k ? "text-emerald-600" : ""}`}><Icon size={20} />{l}</button>)}
