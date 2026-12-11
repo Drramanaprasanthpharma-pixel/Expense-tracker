@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
-import { Home, PlusCircle, List, Users, Share2, LogOut, Trash2 } from "lucide-react";
+import { Home, PlusCircle, List, Users, LogOut, Trash2 } from "lucide-react";
 import Groups from "./groups";
 import { supabase, todayIST, fmtDate, inr } from "@/lib/supabase";
 
@@ -103,7 +103,9 @@ function Family({ family, refresh }) {
 
 export default function App() {
   const [session, setSession] = useState(null), [ready, setReady] = useState(false), [tab, setTab] = useState("home");
-  const [tx, setTx] = useState([]), [family, setFamily] = useState(null);
+  const [tx, setTx] = useState([]), [family, setFamily] = useState(null), [mode, setMode] = useState("individual");
+  useEffect(() => { try { const m = localStorage.getItem("expense-mode"); if (m === "group" || m === "individual") setMode(m); } catch {} }, []);
+  const pickMode = (m) => { setMode(m); try { localStorage.setItem("expense-mode", m); } catch {} };
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
@@ -118,18 +120,20 @@ export default function App() {
   useEffect(() => { if (session) load(); }, [session, load]);
   if (!ready) return null;
   if (!session) return <Auth />;
-  const tabs = [["home", Home, "Dashboard"], ["add", PlusCircle, "Add"], ["tx", List, "Transactions"], ["fam", Users, "Family"], ["grp", Share2, "Groups"]];
+  const tabs = [["home", Home, "Dashboard"], ["add", PlusCircle, "Add"], ["tx", List, "Transactions"], ["fam", Users, "Family"]];
   return (
     <main className="mx-auto max-w-2xl p-4 pb-24 space-y-4">
       <div className="flex justify-between items-center"><h1 className="text-xl font-bold">₹ Expense Tracker</h1><button onClick={() => supabase.auth.signOut()} aria-label="Sign out"><LogOut size={18} /></button></div>
+      <div className="flex gap-2" role="tablist" aria-label="Mode">{[["individual", "Individual"], ["group", "Group"]].map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} onClick={() => pickMode(k)} className={`flex-1 rounded-xl py-2 font-medium ${mode === k ? "bg-emerald-600 text-white" : "bg-slate-200 dark:bg-slate-700"}`}>{l}</button>)}</div>
+      {mode === "group" ? <Groups uid={session.user.id} /> : <>
       {tab === "home" && <Dashboard tx={tx} />}
       {tab === "add" && <AddForm family={family} onSaved={() => { load(); setTab("home"); }} />}
       {tab === "tx" && <Transactions tx={tx} uid={session.user.id} onChange={load} />}
-      {tab === "grp" && <Groups uid={session.user.id} />}
       {tab === "fam" && <Family family={family} refresh={load} />}
       <nav className="fixed bottom-0 inset-x-0 flex justify-around bg-white dark:bg-slate-800 border-t py-2">
         {tabs.map(([k, Icon, l]) => <button key={k} onClick={() => setTab(k)} className={`flex flex-col items-center text-xs ${tab === k ? "text-emerald-600" : ""}`}><Icon size={20} />{l}</button>)}
       </nav>
+      </>}
     </main>
   );
 }
