@@ -1,41 +1,35 @@
-# SmartExpense - Codespaces Phase 1
+# Smart Expense Tracker
 
-This repository currently contains the **Phase 1 cloud development environment** only. The Android application, Gradle wrapper, and APK are not part of this phase.
+A frontend-only expense tracker in plain HTML, CSS and JavaScript. No backend, no database, no build step, no dependencies. Data is saved in your browser (LocalStorage).
 
-## Create the Codespace
+## Run locally
+Open `index.html` in a browser. Or serve the folder: `python3 -m http.server 8000`, then visit http://localhost:8000
 
-1. Open this repository on GitHub in your phone's browser.
-2. Tap **Code** → **Codespaces** → **Create codespace on main** (or choose your working branch).
-3. Wait for the Codespace to finish building. It uses `.devcontainer/Dockerfile` and installs Java 17, Android SDK command-line tools, and Gradle 8.10.2. Android SDK packages are installed in the next step so you can review their licenses first.
-4. In the VS Code browser view, open **Terminal** → **New Terminal**.
+## Features
+- **Individual mode:** add, edit and delete expenses (title, amount, category, date, payment method, notes), search, filter by category, month and day, monthly and category summaries.
+- **Group mode:** create groups, add, rename and remove members, equal or custom splits, who paid, balances, settlement suggestions (fewest payments), mark settlements paid, monthly group reports.
+- **Dashboard and reports:** totals, this month, recent transactions, category donut chart, last 6 months.
+- **Settings:** export and import a JSON backup, clear all data (with confirmation).
 
-## Install and verify Android SDK packages
+## Important: groups are local to one browser
+Invite codes and group membership exist only in the browser's LocalStorage. Other phones or browsers cannot see your groups or join with a code. To move data to another device, use Settings, Export backup, then Import backup there. Clearing browser data deletes everything, so export backups regularly.
 
-Run these commands in the Codespaces terminal:
-
-```bash
-bash scripts/setup-android-sdk.sh
-bash scripts/verify-android-env.sh
+## Structure
+```
+index.html
+css/style.css, css/responsive.css
+js/storage.js      LocalStorage persistence
+js/settlements.js  split, balance and settlement maths (integer paise)
+js/charts.js       SVG charts
+js/app.js          helpers, modal, navigation
+js/individual.js   individual mode
+js/groups.js       groups, group expenses, settlements UI
+js/dashboard.js    dashboard, reports, settings
+tests/settlements.test.js
 ```
 
-The setup script displays Android SDK license prompts. Review them and accept to install Android platform 35, build-tools 35.0.0, and platform-tools. The environment also sets `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, and `GRADLE_HOME`.
+## Tests
+`node tests/settlements.test.js` checks the split, balance and settlement maths.
 
-To check the base tools independently:
-
-```bash
-bash scripts/verify-android-env.sh --tools-only
-java -version
-gradle --version
-sdkmanager --list_installed
-```
-
-The dev container runs the tools-only check automatically after creation. If setup is interrupted, rerun the two setup and verification commands above.
-
-## Working from an Android phone
-
-- **Saving files:** the VS Code browser editor saves changes automatically; wait for the unsaved-dot indicator to disappear.
-- **Terminal:** use **Terminal** → **New Terminal** in the Codespaces editor. You can paste the commands above into that terminal.
-- **Committing:** open **Source Control** in the left activity bar, review changed files, enter a commit message, and choose **Commit**; then use **Sync Changes** or **Push** to publish to GitHub. Alternatively, use the GitHub web UI to create a commit.
-- **Downloading/installing an APK:** Phase 1 does not create an app or APK. Once a later phase adds and successfully builds the app, the debug APK is expected at `app/build/outputs/apk/debug/app-debug.apk`. In Codespaces, use the Explorer to locate that file and its context menu's **Download** action, then open the downloaded APK on your phone. Android may require allowing installs from the browser or file manager; only install APKs you trust.
-
-`./gradlew assembleDebug` is not available yet: Phase 2 must add the Android project and Gradle wrapper. No APK has been generated in Phase 1.
+## Deploy
+Vercel: import the repo, leave Framework as "Other" and leave build and output settings empty. `vercel.json` already disables the old Next.js settings. GitHub Pages also works from the repo root.

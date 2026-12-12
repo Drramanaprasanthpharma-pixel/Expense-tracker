@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>Smart Expense Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+<div id="app">
+  <nav id="nav" aria-label="Main"></nav>
+  <div id="main">
+    <header>
+      <h1>₹ Expense Tracker</h1>
+      <div class="seg" id="mode" role="tablist" aria-label="Mode">
+        <button data-act="mode" data-mode="individual">Individual</button>
+        <button data-act="mode" data-mode="group">Group</button>
+      </div>
+      <button class="ic" data-act="go" data-page="set" aria-label="Settings">⚙️</button>
+    </header>
+    <main id="view"></main>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="js/storage.js"></script>
+<script src="js/settlements.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+<script src="js/individual.js"></script>
+<script src="js/groups.js"></script>
+<script src="js/dashboard.js"></script>
+<script>App.start();</script>
+</body>
+</html>
