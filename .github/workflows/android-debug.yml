@@ -61,7 +61,9 @@ jobs:
             exit 1
           fi
           echo "Using $SDKMANAGER"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run existing settlement calculation tests
