@@ -1,11 +1,50 @@
-@media (max-width:420px){.grid3{grid-template-columns:1fr 1fr}header h1{font-size:16px}.seg button{padding:6px 9px;font-size:13px}}
-@media (min-width:860px){
-  #app{display:flex}
-  nav{position:sticky;top:0;height:100vh;width:200px;flex:none;flex-direction:column;justify-content:flex-start;gap:4px;padding:20px 10px;border-top:0;border-right:1px solid var(--bd)}
-  nav button{flex:none;display:flex;align-items:center;gap:10px;text-align:left;font-size:15px;padding:10px 12px;border-radius:12px}
-  nav button span{display:inline;font-size:18px}nav button.on{background:var(--bg)}
-  #main{flex:1;padding-bottom:30px}
-  .ov{align-items:center}.mod{border-radius:20px}
-  #toast{bottom:30px}
-  .filters{grid-template-columns:2fr 1fr 1fr 1fr}
+@media (max-width: 420px) {
+  #main { padding-left: 12px; padding-right: 12px; }
+  h1 { font-size: 19px; }
+  header { gap: 7px; }
+  .seg button { padding: 6px 9px; font-size: 13px; }
+  .grid3 { grid-template-columns: 1fr 1fr; }
+  .grid2, .grid3 { gap: 9px; }
+  .card { padding: 13px; border-radius: 15px; }
+  .grid2 b, .grid3 b { font-size: 18px; }
+  nav button { font-size: 11px; }
+}
+@media (max-width: 350px) {
+  header h1 { white-space: normal; font-size: 18px; }
+  .seg button { padding: 6px 7px; font-size: 12px; }
+  .row { gap: 7px; }
+}
+@media (min-width: 860px) {
+  #app { display: flex; min-height: 100vh; }
+  nav {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 210px;
+    flex: none;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 22px 12px;
+    border-top: 0;
+    border-right: 1px solid var(--bd);
+    box-shadow: 4px 0 18px rgba(0,0,0,.025);
+  }
+  nav button {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    text-align: left;
+    font-size: 15px;
+    padding: 11px 13px;
+    border-radius: 12px;
+  }
+  nav button span { display: inline; font-size: 19px; margin: 0; }
+  nav button.on { background: #fff1f1; }
+  #main { flex: 1; padding: 24px 28px 40px; }
+  .ov { align-items: center; }
+  .mod { border-radius: 20px; }
+  #toast { bottom: 30px; }
+  .filters { grid-template-columns: 2fr 1fr 1fr 1fr; }
 }
