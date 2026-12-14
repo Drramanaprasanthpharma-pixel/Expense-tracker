@@ -41,4 +41,17 @@ pend.forEach((e) => S.ingest(remote, e)); assert.equal(S.materialize(remote).exp
 // 8. materialized state feeds the existing balance maths
 const Settle = require("../js/settlements.js"); const ex = state.expenses.map((e) => ({ paidBy: e.paidBy, amount: e.amount, date: e.date, split: e.split }));
 const bal = Settle.balances(state.members.map((m) => m.id), ex, []); assert.equal(Object.values(bal).reduce((s, r) => s + r.balance, 0), 0);
+// 9. review fixes: leaving, payload validation, clock bound
+const R = S.createLog(); evs.forEach((e) => S.ingest(R, e));
+S.ingest(R, mk(R, rav, "member.remove", null, { id: rav }));                 // a member may leave
+S.ingest(R, mk(R, kum, "member.remove", null, { id: own }));                 // but not remove others
+S.ingest(R, mk(R, own, "expense.add", "bad1", { title: "x", amount: 100, paidBy: own, split: { [own]: 40, [kum]: 40 }, date: "2026-12-06" }));   // 80 != 100
+S.ingest(R, mk(R, own, "expense.add", "bad2", { title: "x", amount: 100, paidBy: "nobody@x.com", split: { [own]: 100 }, date: "2026-12-06" }));
+S.ingest(R, mk(R, own, "expense.add", "bad3", { title: "x", amount: -5, paidBy: own, split: { [own]: -5 }, date: "2026-12-06" }));
+S.ingest(R, mk(R, own, "settlement.add", "bad4", { from: own, to: own, amount: 10, date: "2026-12-06" }));
+const s9 = S.materialize(R); const why = s9.rejected.map((r) => r.reason);
+assert.ok(!s9.members.some((m) => m.id === rav), "Ravi left"); assert.ok(s9.members.some((m) => m.id === own));
+for (const w of ["only the owner manages members", "split does not add up to the amount", "payer is not a member", "amount must be greater than zero", "settlement needs two different members"]) assert.ok(why.includes(w), w);
+assert.equal(s9.expenses.length, 2);
+assert.equal(S.ingest(R, { ...mk(R, own, "expense.add", "far", {}), lc: 2e9 }).status, "invalid");
 console.log("sync-core: all tests passed");
