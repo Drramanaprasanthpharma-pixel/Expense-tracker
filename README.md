@@ -6,7 +6,7 @@ A frontend-only expense tracker in plain HTML, CSS and JavaScript. No backend, n
 Open `index.html` in a browser. Or serve the folder: `python3 -m http.server 8000`, then visit http://localhost:8000
 
 ## Features
-- **Individual mode:** add, edit and delete expenses (title, amount, category, date, payment method, notes), search, filter by category, month and day, monthly and category summaries.
+- **Individual mode:** add, edit and delete expenses and income (type, title, amount, category, date, payment method, notes), with Today’s expenses, Today’s income, Month expenses and Month balance, search, filter by category, month and day, monthly and category summaries.
 - **Group mode:** create groups, add, rename and remove members, equal or custom splits, who paid, balances, settlement suggestions (fewest payments), mark settlements paid, monthly group reports.
 - **Dashboard and reports:** totals, this month, recent transactions, category donut chart, last 6 months.
 - **Settings:** export and import a JSON backup, clear all data (with confirmation).
