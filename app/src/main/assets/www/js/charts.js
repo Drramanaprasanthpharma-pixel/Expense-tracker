@@ -1,6 +1,6 @@
 /* Tiny dependency-free SVG/CSS charts. */
 (function (w) {
-  var COL = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
+  var COL = ["#c62828", "#171717", "#8f1d1d", "#555555", "#d95b5b", "#7b2b2b", "#a6a6a6", "#3b3b3b"];
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
   var inr = function (n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
   function donut(data) {
