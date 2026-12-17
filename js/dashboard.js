@@ -13,9 +13,10 @@
     var recent = db.expenses.map(function (x) { return { t: x.title, d: x.date, a: x.amount, i: isInc(x), s: x.category + (isInc(x) ? " · income" : " · personal") }; }).concat(ge.map(function (x) {
       var g = db.groups.find(function (y) { return y.id === x.gid; }); return { t: x.title, d: x.date, a: x.amount, s: x.category + " · " + (g ? g.name : "group") };
     })).sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 6);
-    A.view('<div class="grid2"><div class="card"><span class="mu">Today’s expenses</span><b>' + inr(sum(ind, isT)) + '</b></div><div class="card"><span class="mu">Today’s income</span><b class="pos">' + inr(sum(inc, isT)) + '</b></div>' +
-      '<div class="card"><span class="mu">Month expenses</span><b class="neg">' + inr(mExp) + '</b></div><div class="card"><span class="mu">Month balance</span><b class="' + (mInc - mExp < 0 ? "neg" : "pos") + '">' + inr(mInc - mExp) + '</b></div></div>' +
-      '<div class="grid3"><div class="card"><span class="mu">Total expenses</span><b>' + inr(sum(ind) + sum(ge)) + '</b></div><div class="card"><span class="mu">Group</span><b>' + inr(sum(ge)) + '</b></div><div class="card"><span class="mu">Transactions</span><b>' + (db.expenses.length + ge.length + db.sets.length) + '</b></div></div>' +
+    A.view('<div class="grid3"><div class="card"><span class="mu">Today’s expenses</span><b>' + inr(sum(ind, isT)) + '</b></div>' +
+      '<div class="card"><span class="mu">Month expenses</span><b class="neg">' + inr(mExp) + '</b></div>' +
+      '<div class="card"><span class="mu">Total expenses</span><b>' + inr(sum(ind) + sum(ge)) + '</b></div><div class="card"><span class="mu">Group</span><b>' + inr(sum(ge)) + '</b></div>' +
+      '<div class="card"><span class="mu">Transactions</span><b>' + (db.expenses.length + ge.length + db.sets.length) + '</b></div></div>' +
       '<div class="row" style="margin-bottom:12px"><button class="btn" data-act="qind">+ Transaction</button><button class="ghost" data-act="qgrp">+ Group expense</button><button class="ghost" data-act="qnew">+ Group</button></div>' +
       '<div class="card"><p class="mu">This month by category</p>' + Charts.donut(Object.keys(cat).map(function (k) { return { label: k, value: cat[k] }; })) + '</div>' +
       '<div class="card"><p class="mu">Last 6 months (expenses)</p>' + Charts.bars(months(6).map(function (m) { var f = function (x) { return x.date.indexOf(m) === 0; }; return { label: m, value: sum(ind, f) + sum(ge, f) }; })) + '</div>' +
