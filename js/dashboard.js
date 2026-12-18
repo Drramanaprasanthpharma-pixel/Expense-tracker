@@ -46,13 +46,16 @@
   });
 
   A.page("set", function () {
-    A.view('<h3>Settings</h3><div class="note">All data is stored only in this browser (LocalStorage). Clearing your browser data removes it. Use a backup to move data between devices.</div>' +
+    var ss = Sync.status(), on = Sync.configured();
+    A.view('<h3>Settings</h3><div class="note">Data is saved in this browser (LocalStorage). ' + (on ? 'Groups with sync turned on are also stored in the cloud and shared by invite code; individual income and expenses stay on this device.' : 'Cloud sync is off. Add your Supabase URL and key in js/config.js to share groups across devices.') + ' Export backups regularly.</div>' +
+      (on ? '<div class="card"><p>Cloud sync</p><p class="mu" style="margin:6px 0 10px">' + (ss.state === "error" ? "Problem: " + esc(ss.msg) : ss.state === "offline" ? "Offline. Changes will sync when you are back online." : ss.last ? "Last synced " + new Date(ss.last).toLocaleTimeString() : "Not synced yet") + '</p><button class="btn full" data-act="ssync">Sync now</button></div>' : '') +
       '<div class="card"><p>Backup</p><br><div class="row"><button class="btn" data-act="sexp">Export backup</button><button class="ghost" data-act="simp">Import backup</button></div><input type="file" id="fimp" accept="application/json" hidden></div>' +
       '<div class="card"><p>Danger zone</p><br><button class="btn red full" data-act="sclr">Clear all data</button></div>');
     var f = A.$("#fimp"); if (f) f.onchange = function () {
       var r = new FileReader(); r.onload = function () { try { Store.importJSON(r.result); A.commit("Backup imported"); } catch (e) { A.toast(e.message || "Import failed", true); } }; r.readAsText(f.files[0]);
     };
   });
+  A.act("ssync", function () { A.toast("Syncing…"); Sync.run().then(function () { var s = Sync.status(); A.toast(s.state === "ok" ? "Up to date" : s.msg || "Sync failed", s.state !== "ok"); A.refresh(); }); });
   A.act("sexp", function () {
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: "application/json" })); a.download = "expense-tracker-backup-" + A.today() + ".json"; document.body.appendChild(a); a.click(); a.remove(); A.toast("Backup downloaded");
   });

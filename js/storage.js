@@ -1,17 +1,22 @@
 /* LocalStorage persistence. All data stays in this browser. */
 (function (w) {
   var KEY = "expense-tracker:v1";
-  var empty = function () { return { expenses: [], groups: [], gexp: [], sets: [], mode: "individual" }; };
+  var empty = function () { return { expenses: [], groups: [], gexp: [], sets: [], mode: "individual", sync: { snap: {}, seq: {} } }; };
   var db = empty();
   function load() {
     try { var r = localStorage.getItem(KEY); if (r) db = Object.assign(empty(), JSON.parse(r)); } catch (e) { db = empty(); }
     return db;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch (e) { return false; } }
+  function save(quiet) {
+    var ok = false;
+    try { localStorage.setItem(KEY, JSON.stringify(db)); ok = true; } catch (e) { }
+    if (ok && !quiet && w.Sync) w.Sync.kick();   // push changes to other devices
+    return ok;
+  }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function code() {
     var a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", c;
-    do { c = ""; for (var i = 0; i < 6; i++) c += a[Math.floor(Math.random() * a.length)]; }
+    do { c = ""; for (var i = 0; i < 8; i++) c += a[Math.floor(Math.random() * a.length)]; }
     while (db.groups.some(function (g) { return g.code === c; }));
     return c;
   }

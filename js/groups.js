@@ -2,7 +2,9 @@
 (function (w) {
   var A = App, esc = A.esc, inr = A.inr, fdate = A.fdate, S = A.S, P = Settle;
   var GC = ["Food", "Groceries", "Rent", "Electricity", "Water", "Travel", "Other"];
-  var LOCAL = '<div class="note">Groups and invite codes work only inside this browser on this device. There is no server, so other phones or browsers cannot see them. To share, export a backup in Settings and import it on the other device.</div>';
+  var NOTE_ON = '<div class="note">Synced groups update on every device that has the invite code. Share the code to invite someone.</div>';
+  var NOTE_OFF = '<div class="note">Cloud sync is not set up, so groups stay in this browser. Add your Supabase URL and key in js/config.js to enable sync across devices (see README).</div>';
+  var note = function () { return Sync.configured() ? NOTE_ON : NOTE_OFF; };
   var opts = function (l, sel) { return l.map(function (x) { return "<option" + (x === sel ? " selected" : "") + ">" + esc(x) + "</option>"; }).join(""); };
   function active() { var g = Store.db.groups.find(function (x) { return x.id === S.gid; }) || Store.db.groups[0]; S.gid = g ? g.id : null; return g; }
   var nm = function (g, id) { var m = g.members.find(function (x) { return x.id === id; }); return m ? m.name : "Removed member"; };
@@ -19,38 +21,57 @@
   // ---------- groups page ----------
   A.page("groups", function () {
     var G = Store.db.groups;
-    A.view(LOCAL + '<div class="row" style="margin-bottom:12px"><button class="btn" data-act="gnew">+ Create group</button><button class="ghost" data-act="gjoin">Join with code</button></div>' +
+    A.view(note() + '<div class="row" style="margin-bottom:12px"><button class="btn" data-act="gnew">+ Create group</button><button class="ghost" data-act="gjoin">Join with code</button></div>' +
       (G.length ? G.map(function (g) {
-        return '<div class="card"><div class="tx"><div><b>' + esc(g.name) + "</b>" + (g.desc ? '<p class="mu">' + esc(g.desc) + "</p>" : "") + '</div><button class="ic" data-act="gdel" data-id="' + g.id + '" aria-label="Delete group">🗑</button></div>' +
-          '<p class="mu">Invite code <span class="code">' + g.code + '</span> <button class="ic" data-act="gcopy" data-code="' + g.code + '" aria-label="Copy code">📋</button></p><div class="chips">' +
+        return '<div class="card"><div class="tx"><div><b>' + esc(g.name) + "</b>" + (g.desc ? '<p class="mu">' + esc(g.desc) + "</p>" : "") + '</div><button class="ic" data-act="gdel" data-id="' + g.id + '" aria-label="Delete group' + (g.sync ? ' for everyone' : '') + '">🗑</button></div>' +
+          '<p class="mu">Invite code <span class="code">' + g.code + '</span> <button class="ic" data-act="gcopy" data-code="' + g.code + '" aria-label="Copy code">📋</button>' + (g.sync ? ' <span class="pos">☁ synced</span>' : ' <span class="mu">· this device only</span>') + '</p><div class="chips">' +
           g.members.map(function (m) { return '<span class="chip">' + esc(m.name) + '<button class="ic" data-act="medit" data-g="' + g.id + '" data-id="' + m.id + '" aria-label="Rename">✏️</button><button class="ic" data-act="mdel" data-g="' + g.id + '" data-id="' + m.id + '" aria-label="Remove">✕</button></span>'; }).join("") +
-          '</div><button class="ghost" data-act="madd" data-g="' + g.id + '">+ Add member</button></div>';
-      }).join("") : '<div class="empty">No groups yet. Create one, or join with a code from this browser.</div>'));
+          '</div><div class="row"><button class="ghost" data-act="madd" data-g="' + g.id + '">+ Add member</button>' +
+          (g.sync ? '<button class="ghost" data-act="gleave" data-id="' + g.id + '">Leave group</button>' : Sync.configured() ? '<button class="ghost" data-act="gsync" data-id="' + g.id + '">☁ Enable sync</button>' : "") + '</div></div>';
+      }).join("") : '<div class="empty">No groups yet. Create one, or join with an invite code.</div>'));
   });
   function parseNames(t) { return t.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean); }
   A.act("gnew", function () {
-    A.modal("Create group", '<label>Group name<input name="name" maxlength="60" placeholder="e.g. Room 101"></label><label>Description (optional)<input name="desc" maxlength="120"></label><label>Members (comma separated)<textarea name="mem" rows="2" placeholder="Arun, Kumar, Vijay, Suresh"></textarea></label>', function (fd) {
+    A.modal("Create group", '<label>Group name<input name="name" maxlength="60" placeholder="e.g. Room 101"></label><label>Description (optional)<input name="desc" maxlength="120"></label><label>Members (comma separated)<textarea name="mem" rows="2" placeholder="Arun, Kumar, Vijay, Suresh"></textarea></label>' + (Sync.configured() ? '<label class="chk"><input type="checkbox" name="sync" checked> Sync across devices with an invite code</label>' : ''), function (fd) {
       var name = fd.get("name").trim(), names = parseNames(fd.get("mem"));
       if (!name) return "Group name is required.";
       if (!names.length) return "Add at least one member.";
       var seen = {}; for (var i = 0; i < names.length; i++) { var k = names[i].toLowerCase(); if (seen[k]) return "Duplicate member: " + names[i]; seen[k] = 1; }
       var g = { id: Store.uid(), name: name, desc: fd.get("desc").trim(), code: Store.code(), members: names.map(function (n) { return { id: Store.uid(), name: n }; }) };
-      Store.db.groups.push(g); S.gid = g.id; A.commit("Group created. Invite code: " + g.code);
+      g.sync = Sync.configured() && fd.get("sync") !== null;
+      Store.db.groups.push(g); S.gid = g.id; A.commit(g.sync ? "Group created. Share code " + g.code + " to invite others" : "Group created");
     });
   });
   A.act("gjoin", function () {
-    A.modal("Join a group", LOCAL + '<label>Invite code<input name="code" maxlength="10" style="text-transform:uppercase"></label><label>Your name<input name="who" maxlength="40"></label>', function (fd) {
+    var busy = false;
+    A.modal("Join a group", note() + '<label>Invite code<input name="code" maxlength="10" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off"></label><label>Add yourself as a new member (optional)<input name="who" maxlength="40"></label>', function (fd) {
       var code = fd.get("code").trim().toUpperCase(), who = fd.get("who").trim();
-      if (!code || !who) return "Enter the invite code and your name.";
-      var g = Store.db.groups.find(function (x) { return x.code === code; });
-      if (!g) return "No group with this code exists in this browser.";
-      if (dupe(g, who)) return "A member named “" + who + "” is already in this group.";
-      g.members.push({ id: Store.uid(), name: who }); S.gid = g.id; A.commit("Joined " + g.name);
+      if (!code) return "Enter the invite code.";
+      if (!Sync.configured()) return "Sync is not set up, so only groups made in this browser can be joined. See js/config.js.";
+      if (busy) return "Joining…";
+      busy = true;
+      var fail = function (m) { busy = false; var x = A.$("#merr"); if (x) { x.textContent = m; x.hidden = false; } };
+      Sync.join(code).then(function (g) {
+        if (who && !g.members.some(function (m) { return m.name.toLowerCase() === who.toLowerCase(); })) g.members.push({ id: Store.uid(), name: who });
+        S.gid = g.id; A.close(); A.commit("Joined " + g.name);
+      }, function (e) { fail(e.net ? "No connection. Check your internet and try again." : e.message || "Could not join."); });
+      return "Joining…";
     }, "Join");
+  });
+  A.act("gsync", function (el) {
+    var g = Store.db.groups.find(function (x) { return x.id === el.dataset.id; });
+    A.confirmBox("Upload “" + g.name + "” and share it with an invite code? Anyone with the code can view and edit it.", function () { Sync.enable(g); A.commit("Sync on. Code: " + g.code); }, "Enable sync");
+  });
+  A.act("gleave", function (el) {
+    var g = Store.db.groups.find(function (x) { return x.id === el.dataset.id; });
+    A.confirmBox("Remove “" + g.name + "” from this device only? It stays for everyone else, and you can rejoin with the code.", function () {
+      var d = Store.db; Sync.forget(g.code);
+      d.groups = d.groups.filter(function (x) { return x !== g; }); d.gexp = d.gexp.filter(function (x) { return x.gid !== g.id; }); d.sets = d.sets.filter(function (x) { return x.gid !== g.id; }); A.commit("Left group");
+    }, "Leave");
   });
   A.act("gcopy", function (el) { try { navigator.clipboard.writeText(el.dataset.code); A.toast("Code copied"); } catch (e) { A.toast("Code: " + el.dataset.code); } });
   A.act("gdel", function (el) {
-    A.confirmBox("Delete this group with all its expenses and settlements?", function () {
+    A.confirmBox(Store.db.groups.some(function (g) { return g.id === el.dataset.id && g.sync; }) ? "Delete this group, its expenses and settlements for EVERYONE who has the code? To remove it only from this device, use Leave group." : "Delete this group with all its expenses and settlements?", function () {
       var id = el.dataset.id, d = Store.db; d.groups = d.groups.filter(function (g) { return g.id !== id; });
       d.gexp = d.gexp.filter(function (x) { return x.gid !== id; }); d.sets = d.sets.filter(function (x) { return x.gid !== id; }); A.commit("Group deleted");
     });

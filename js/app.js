@@ -36,22 +36,30 @@
     if (!Store.save()) toast("Could not save: browser storage is unavailable or full.", true); else if (msg) toast(msg);
     render();
   }
-  function render() {
+  function render(keep) {
     var db = Store.db, nav = NAV[db.mode];
     if (S.page !== "set" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
     $("#nav").innerHTML = nav.map(function (n) { return '<button data-act="go" data-page="' + n[0] + '" class="' + (S.page === n[0] ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</button>"; }).join("");
     $$("#mode button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === db.mode); b.setAttribute("aria-selected", b.dataset.mode === db.mode); });
     (pages[S.page] || pages.dash)();
-    window.scrollTo(0, 0);
+    if (!keep) window.scrollTo(0, 0);
   }
+  // Re-render after a background sync without losing scroll position or a half-typed field.
+  var pend = false;
+  function refresh() {
+    var a = document.activeElement;
+    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && $("#view").contains(a)) { pend = true; return; }
+    pend = false; render(true);
+  }
+  document.addEventListener("focusout", function () { if (pend) setTimeout(refresh, 80); });
   acts.go = function (el) { S.page = el.dataset.page; render(); };
   acts.mode = function (el) { Store.db.mode = el.dataset.mode; S.page = "dash"; Store.save(); render(); };
   document.addEventListener("click", function (e) { var t = e.target.closest("[data-act]"); if (t && acts[t.dataset.act]) acts[t.dataset.act](t, e); });
   document.addEventListener("input", function (e) { var t = e.target.closest("[data-in]"); if (t && acts[t.dataset.in]) acts[t.dataset.in](t, e); });
   w.App = {
-    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, confirmBox: confirmBox, commit: commit, render: render,
+    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
     page: function (n, fn) { pages[n] = fn; }, act: function (n, fn) { acts[n] = fn; },
     view: function (html) { $("#view").innerHTML = html; },
-    start: function () { Store.load(); render(); }
+    start: function () { Store.load(); render(); if (w.Sync) w.Sync.start(); }
   };
 })(window);
