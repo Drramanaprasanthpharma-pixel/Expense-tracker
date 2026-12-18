@@ -6,6 +6,7 @@ A frontend-only expense tracker in plain HTML, CSS and JavaScript. No build step
 Open `index.html` in a browser. Or serve the folder: `python3 -m http.server 8000`, then visit http://localhost:8000
 
 ## Features
+- **Welcome screen:** on first launch the app asks for your name and mobile number before opening. They are saved only on the device (never uploaded) and can be edited in Settings.
 - **Individual mode:** add, edit and delete expenses and income (type, title, amount, category, date, payment method, notes), with Today’s expenses, Today’s income, Month expenses and Month balance, search, filter by category, month and day, monthly and category summaries.
 - **Group mode:** create groups, add, rename and remove members, equal or custom splits, who paid, balances, settlement suggestions (fewest payments), mark settlements paid, monthly group reports.
 - **Dashboard and reports:** totals, this month, recent transactions, category donut chart, last 6 months.

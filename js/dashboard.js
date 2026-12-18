@@ -48,6 +48,7 @@
   A.page("set", function () {
     var ss = Sync.status(), on = Sync.configured();
     A.view('<h3>Settings</h3><div class="note">Data is saved in this browser (LocalStorage). ' + (on ? 'Groups with sync turned on are also stored in the cloud and shared by invite code; individual income and expenses stay on this device.' : 'Cloud sync is off. Add your Supabase URL and key in js/config.js to share groups across devices.') + ' Export backups regularly.</div>' +
+      '<div class="card"><p>Your profile</p><p style="margin:6px 0 10px"><b>' + esc(Store.db.profile.name) + '</b><br><span class="mu">' + esc(A.fphone(Store.db.profile.phone)) + '</span></p><button class="ghost full" style="width:100%" data-act="pedit">Edit profile</button></div>' +
       (on ? '<div class="card"><p>Cloud sync</p><p class="mu" style="margin:6px 0 10px">' + (ss.state === "error" ? "Problem: " + esc(ss.msg) : ss.state === "offline" ? "Offline. Changes will sync when you are back online." : ss.last ? "Last synced " + new Date(ss.last).toLocaleTimeString() : "Not synced yet") + '</p><button class="btn full" data-act="ssync">Sync now</button></div>' : '') +
       '<div class="card"><p>Backup</p><br><div class="row"><button class="btn" data-act="sexp">Export backup</button><button class="ghost" data-act="simp">Import backup</button></div><input type="file" id="fimp" accept="application/json" hidden></div>' +
       '<div class="card"><p>Danger zone</p><br><button class="btn red full" data-act="sclr">Clear all data</button></div>');

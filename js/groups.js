@@ -32,7 +32,7 @@
   });
   function parseNames(t) { return t.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean); }
   A.act("gnew", function () {
-    A.modal("Create group", '<label>Group name<input name="name" maxlength="60" placeholder="e.g. Room 101"></label><label>Description (optional)<input name="desc" maxlength="120"></label><label>Members (comma separated)<textarea name="mem" rows="2" placeholder="Arun, Kumar, Vijay, Suresh"></textarea></label>' + (Sync.configured() ? '<label class="chk"><input type="checkbox" name="sync" checked> Sync across devices with an invite code</label>' : ''), function (fd) {
+    A.modal("Create group", '<label>Group name<input name="name" maxlength="60" placeholder="e.g. Room 101"></label><label>Description (optional)<input name="desc" maxlength="120"></label><label>Members (comma separated)<textarea name="mem" rows="2" placeholder="Arun, Kumar, Vijay, Suresh">' + esc(Store.db.profile ? Store.db.profile.name + ", " : "") + '</textarea></label>' + (Sync.configured() ? '<label class="chk"><input type="checkbox" name="sync" checked> Sync across devices with an invite code</label>' : ''), function (fd) {
       var name = fd.get("name").trim(), names = parseNames(fd.get("mem"));
       if (!name) return "Group name is required.";
       if (!names.length) return "Add at least one member.";
@@ -44,7 +44,7 @@
   });
   A.act("gjoin", function () {
     var busy = false;
-    A.modal("Join a group", note() + '<label>Invite code<input name="code" maxlength="10" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off"></label><label>Add yourself as a new member (optional)<input name="who" maxlength="40"></label>', function (fd) {
+    A.modal("Join a group", note() + '<label>Invite code<input name="code" maxlength="10" style="text-transform:uppercase" autocapitalize="characters" autocomplete="off"></label><label>Your name in this group (leave blank to skip)<input name="who" maxlength="40" value="' + esc(Store.db.profile ? Store.db.profile.name : "") + '"></label>', function (fd) {
       var code = fd.get("code").trim().toUpperCase(), who = fd.get("who").trim();
       if (!code) return "Enter the invite code.";
       if (!Sync.configured()) return "Sync is not set up, so only groups made in this browser can be joined. See js/config.js.";

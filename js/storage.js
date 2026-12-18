@@ -1,7 +1,7 @@
 /* LocalStorage persistence. All data stays in this browser. */
 (function (w) {
   var KEY = "expense-tracker:v1";
-  var empty = function () { return { expenses: [], groups: [], gexp: [], sets: [], mode: "individual", sync: { snap: {}, seq: {} } }; };
+  var empty = function () { return { expenses: [], groups: [], gexp: [], sets: [], mode: "individual", profile: null, sync: { snap: {}, seq: {} } }; };
   var db = empty();
   function load() {
     try { var r = localStorage.getItem(KEY); if (r) db = Object.assign(empty(), JSON.parse(r)); } catch (e) { db = empty(); }
@@ -22,12 +22,12 @@
   }
   w.Store = {
     get db() { return db; }, load: load, save: save, uid: uid, code: code,
-    clear: function () { db = empty(); save(); },
+    clear: function () { var p = db.profile; db = empty(); db.profile = p; save(); },   // keep the profile (name, phone)
     exportJSON: function () { return JSON.stringify(db, null, 1); },
     importJSON: function (t) {
       var d = JSON.parse(t);
       if (!d || !Array.isArray(d.expenses) || !Array.isArray(d.groups) || !Array.isArray(d.gexp) || !Array.isArray(d.sets)) throw new Error("This is not a valid backup file.");
-      db = Object.assign(empty(), d); save();
+      var p = db.profile; db = Object.assign(empty(), d); if (!db.profile) db.profile = p; save();
     }
   };
 })(window);
