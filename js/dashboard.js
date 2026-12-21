@@ -33,7 +33,7 @@
   A.page("rep", function () {
     var db = Store.db, m = S.gm, cat = {}, mi = db.expenses.filter(function (x) { return x.date.indexOf(m) === 0 && x.type !== "income"; }), mInc = sum(db.expenses, function (x) { return x.date.indexOf(m) === 0 && x.type === "income"; });
     mi.forEach(function (x) { cat[x.category] = (cat[x.category] || 0) + x.amount; });
-    var html = '<label>Month<input type="month" value="' + m + '" data-in="gm" aria-label="Month"></label><div class="card"><h3>Individual · ' + m + '</h3><p>Expenses <b>' + inr(sum(mi)) + '</b> · Income <b class="pos">' + inr(mInc) + '</b> · Balance <b>' + inr(mInc - sum(mi)) + "</b></p>" + Charts.donut(Object.keys(cat).map(function (k) { return { label: k, value: cat[k] }; })) + "</div>";
+    var html = '<div class="row" style="margin-bottom:12px"><button class="btn" data-act="wa" data-to="me">WhatsApp to my number</button><button class="ghost" data-act="wa">Share on WhatsApp</button></div><label>Month<input type="month" value="' + m + '" data-in="gm" aria-label="Month"></label><div class="card"><h3>Individual · ' + m + '</h3><p>Expenses <b>' + inr(sum(mi)) + '</b> · Income <b class="pos">' + inr(mInc) + '</b> · Balance <b>' + inr(mInc - sum(mi)) + "</b></p>" + Charts.donut(Object.keys(cat).map(function (k) { return { label: k, value: cat[k] }; })) + "</div>";
     html += db.groups.length ? db.groups.map(function (g) {
       var ids = g.members.map(function (x) { return x.id; }), mx = db.gexp.filter(function (e) { return e.gid === g.id && e.date.indexOf(m) === 0; });
       var mo = P.balances(ids, mx, []), tot = P.balances(ids, db.gexp.filter(function (e) { return e.gid === g.id; }), db.sets.filter(function (s) { return s.gid === g.id; }), m), sug = P.suggest(tot);
@@ -43,6 +43,34 @@
         "</table><p class=\"mu\" style=\"margin-top:8px\">Settlement: " + (sug.length ? sug.map(function (s) { return esc(nm(s.from)) + " pays " + esc(nm(s.to)) + " " + inr(s.amountP / 100); }).join("; ") : "everyone is settled") + "</p></div>";
     }).join("") : '<div class="empty">No groups yet.</div>';
     A.view(html);
+  });
+
+  // ---------- WhatsApp report: opens WhatsApp with the report typed out; the person taps Send ----------
+  function reportText(m) {
+    var db = Store.db, bold = function (t) { return "*" + t + "*"; }, L = [];
+    var label = new Date(m + "-01T00:00:00").toLocaleString("en-IN", { month: "long", year: "numeric" });
+    L.push(bold("Expense report · " + label)); if (db.profile) L.push(db.profile.name);
+    var mi = db.expenses.filter(function (x) { return x.date.indexOf(m) === 0 && x.type !== "income"; }), mInc = sum(db.expenses, function (x) { return x.date.indexOf(m) === 0 && x.type === "income"; });
+    if (mi.length || mInc) {
+      var cat = {}; mi.forEach(function (x) { cat[x.category] = (cat[x.category] || 0) + x.amount; });
+      L.push("", bold("Personal"), "Expenses: " + inr(sum(mi)) + " | Income: " + inr(mInc) + " | Balance: " + inr(mInc - sum(mi)));
+      Object.keys(cat).sort(function (a, b) { return cat[b] - cat[a]; }).slice(0, 5).forEach(function (k) { L.push("• " + k + ": " + inr(cat[k])); });
+    }
+    db.groups.forEach(function (g) {
+      var ids = g.members.map(function (x) { return x.id; }), mx = db.gexp.filter(function (e) { return e.gid === g.id && e.date.indexOf(m) === 0; });
+      var mo = P.balances(ids, mx, []), tot = P.balances(ids, db.gexp.filter(function (e) { return e.gid === g.id; }), db.sets.filter(function (s) { return s.gid === g.id; }), m), sug = P.suggest(tot);
+      var nm = function (id) { var x = g.members.find(function (y) { return y.id === id; }); return x ? x.name : "Removed member"; };
+      L.push("", bold("Group: " + g.name), "Total: " + inr(sum(mx)) + " (" + mx.length + " expense" + (mx.length === 1 ? "" : "s") + ")");
+      Object.keys(tot).forEach(function (id) { var b = tot[id].balance; L.push("• " + nm(id) + ": paid " + inr(mo[id].paid / 100) + ", share " + inr(mo[id].share / 100) + " → " + (b > 0 ? "gets " + inr(b / 100) : b < 0 ? "owes " + inr(-b / 100) : "settled")); });
+      L.push(sug.length ? "Settle: " + sug.map(function (s) { return nm(s.from) + " pays " + nm(s.to) + " " + inr(s.amountP / 100); }).join("; ") : "Everyone is settled ✅");
+    });
+    if (L.length <= 2) L.push("", "No transactions this month.");
+    return L.join("\n");
+  }
+  A.act("wa", function (el) {
+    var p = Store.db.profile, to = el.dataset.to === "me" && p ? p.phone.replace(/\D/g, "") : "";
+    var win = window.open("https://wa.me/" + to + "?text=" + encodeURIComponent(reportText(S.gm)), "_blank", "noopener");
+    if (!win) A.toast("Allow pop-ups to open WhatsApp.", true);
   });
 
   A.page("set", function () {
