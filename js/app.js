@@ -51,6 +51,7 @@
     view('<div class="welcome"><div class="logo">₹</div><h2>Welcome</h2><p class="mu">Tell us who you are to get started.</p><form id="pf" novalidate><label>Your name<input id="pn" maxlength="40" autocomplete="name" placeholder="e.g. Arun Kumar"></label><label>Mobile number<input id="pp" type="tel" inputmode="tel" maxlength="18" autocomplete="tel" placeholder="98765 43210"></label><p class="err" id="perr" hidden></p><button class="btn full">Continue</button></form><p class="mu">Saved only on this device. It is not uploaded or shared.</p></div>');
     $("#pn").focus();
   }
+  var checkPhone = function (phone) { var r = checkProfile("xx", phone); return r.err ? { err: r.err } : { phone: r.phone }; };
   function view(html) { $("#view").innerHTML = html; }
   acts.psave = function () {
     var r = checkProfile($("#pn").value, $("#pp").value), e = $("#perr");
@@ -60,6 +61,12 @@
   document.addEventListener("submit", function (e) { if (e.target.id === "pf") { e.preventDefault(); acts.psave(); } });
   acts.pedit = function () {
     var p = Store.db.profile;
+    if (w.Auth && Auth.signedIn()) {   // phone is the verified login, only the name can change
+      return modal("Edit name", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label>', function (fd) {
+        var n = fd.get("n").trim(); if (n.length < 2) return "Enter your name.";
+        Store.db.profile = { name: n, phone: p.phone }; commit("Name updated"); Sync.setName(n).then(null, function () { });
+      });
+    }
     modal("Edit profile", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Mobile number<input name="p" type="tel" inputmode="tel" maxlength="18" value="' + esc(fphone(p.phone)) + '"></label>', function (fd) {
       var r = checkProfile(fd.get("n"), fd.get("p")); if (r.err) return r.err;
       Store.db.profile = { name: r.name, phone: r.phone }; commit("Profile updated");
@@ -67,7 +74,9 @@
   };
   function render(keep) {
     var db = Store.db, nav = NAV[db.mode];
-    if (!db.profile) return gate();
+    if (w.Auth && Auth.required()) { if (!Auth.signedIn() || !db.profile) return w.Login.render(); }   // phone login on: must be signed in
+    else if (!db.profile) return gate();
+    $("#app").classList.remove("gate");
     if (S.page !== "set" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
     $("#nav").innerHTML = nav.map(function (n) { return '<button data-act="go" data-page="' + n[0] + '" class="' + (S.page === n[0] ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</button>"; }).join("");
     $$("#mode button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === db.mode); b.setAttribute("aria-selected", b.dataset.mode === db.mode); });
@@ -92,9 +101,12 @@
   document.addEventListener("click", function (e) { var t = e.target.closest("[data-act]"); if (t && acts[t.dataset.act]) acts[t.dataset.act](t, e); });
   document.addEventListener("input", function (e) { var t = e.target.closest("[data-in]"); if (t && acts[t.dataset.in]) acts[t.dataset.in](t, e); });
   w.App = {
-    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, fphone: fphone, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
+    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, fphone: fphone, checkPhone: checkPhone, view: view, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
     page: function (n, fn) { pages[n] = fn; }, act: function (n, fn) { acts[n] = fn; },
     view: function (html) { $("#view").innerHTML = html; },
-    start: function () { Store.load(); render(); if (w.Sync) w.Sync.start(); }
+    start: function () {
+      Store.load(); view('<div class="empty">Loading…</div>');
+      (w.Auth ? Auth.ready() : Promise.resolve()).then(function () { render(); if (w.Sync) w.Sync.start(); });
+    }
   };
 })(window);

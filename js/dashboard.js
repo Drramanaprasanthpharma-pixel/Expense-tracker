@@ -102,9 +102,9 @@
   });
 
   A.page("set", function () {
-    var ss = Sync.status(), on = Sync.configured();
-    A.view('<h3>Settings</h3><div class="note">Data is saved in this browser (LocalStorage). ' + (on ? 'Groups with sync turned on are also stored in the cloud and shared by invite code; individual income and expenses stay on this device.' : 'Cloud sync is off. Add your Supabase URL and key in js/config.js to share groups across devices.') + ' Export backups regularly.</div>' +
-      '<div class="card"><p>Your profile</p><p style="margin:6px 0 10px"><b>' + esc(Store.db.profile.name) + '</b><br><span class="mu">' + esc(A.fphone(Store.db.profile.phone)) + '</span></p><button class="ghost full" style="width:100%" data-act="pedit">Edit profile</button></div>' +
+    var ss = Sync.status(), on = Sync.configured(), In = Auth.signedIn();
+    A.view('<h3>Settings</h3><div class="note">Data is saved in this browser (LocalStorage). ' + (on ? (In ? 'You are logged in. Your expenses and groups are saved to your account and follow you to any device you log in on.' : 'Groups with sync turned on are also stored in the cloud and shared by invite code; individual income and expenses stay on this device.') : 'Cloud sync is off. Add your Supabase URL and key in js/config.js to share groups across devices.') + ' Export backups regularly.</div>' +
+      '<div class="card"><p>Your profile</p><p style="margin:6px 0 10px"><b>' + esc(Store.db.profile.name) + '</b><br><span class="mu">' + esc(A.fphone(Store.db.profile.phone)) + '</span>' + (In ? ' <span class="pos">✓ verified</span>' : '') + '</p><div class="row"><button class="ghost" data-act="pedit">' + (In ? 'Edit name' : 'Edit profile') + '</button>' + (In ? '<button class="ghost" data-act="logout">Log out</button>' : '') + '</div></div>' +
       (on ? '<div class="card"><p>Cloud sync</p><p class="mu" style="margin:6px 0 10px">' + (ss.state === "error" ? "Problem: " + esc(ss.msg) : ss.state === "offline" ? "Offline. Changes will sync when you are back online." : ss.last ? "Last synced " + new Date(ss.last).toLocaleTimeString() : "Not synced yet") + '</p><button class="btn full" data-act="ssync">Sync now</button></div>' : '') +
       '<div class="card"><p>Backup</p><br><div class="row"><button class="btn" data-act="sexp">Export backup</button><button class="ghost" data-act="simp">Import backup</button></div><input type="file" id="fimp" accept="application/json" hidden></div>' +
       '<div class="card"><p>Danger zone</p><br><button class="btn red full" data-act="sclr">Clear all data</button></div>');
@@ -113,9 +113,19 @@
     };
   });
   A.act("ssync", function () { A.toast("Syncing…"); Sync.run().then(function () { var s = Sync.status(); A.toast(s.state === "ok" ? "Up to date" : s.msg || "Sync failed", s.state !== "ok"); A.refresh(); }); });
+  A.act("logout", function () {
+    var go = function () { Auth.logout(); Store.reset(); Sync.reset(); A.S.page = "dash"; A.render(); };
+    A.confirmBox("Log out? Your data stays in your account and comes back when you log in again. It is removed from this device, and groups that are not synced will be lost.", function () {
+      A.toast("Saving your latest changes…");
+      Sync.run().then(function () {
+        if (Sync.status().state === "ok") return go();
+        A.confirmBox("Your latest changes could not be uploaded (" + (Sync.status().msg || "offline") + "). Logging out now will lose them. Log out anyway?", go, "Log out anyway");
+      });
+    }, "Log out");
+  });
   A.act("sexp", function () {
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: "application/json" })); a.download = "expense-tracker-backup-" + A.today() + ".json"; document.body.appendChild(a); a.click(); a.remove(); A.toast("Backup downloaded");
   });
   A.act("simp", function () { A.$("#fimp").click(); });
-  A.act("sclr", function () { A.confirmBox("Delete ALL expenses, groups, members and settlements from this browser? This cannot be undone.", function () { Store.clear(); A.S.gid = null; A.commit("All data cleared"); }, "Clear everything"); });
+  A.act("sclr", function () { A.confirmBox("Delete ALL expenses, groups, members and settlements" + (Auth.signedIn() ? " from this device and your account" : " from this browser") + "? This cannot be undone.", function () { Store.clear(); A.S.gid = null; A.commit("All data cleared"); }, "Clear everything"); });
 })();

@@ -22,12 +22,13 @@
   }
   w.Store = {
     get db() { return db; }, load: load, save: save, uid: uid, code: code,
+    reset: function () { db = empty(); save(true); },   // wipe everything (used when logging out)
     clear: function () { var p = db.profile; db = empty(); db.profile = p; save(); },   // keep the profile (name, phone)
     exportJSON: function () { return JSON.stringify(db, null, 1); },
     importJSON: function (t) {
       var d = JSON.parse(t);
       if (!d || !Array.isArray(d.expenses) || !Array.isArray(d.groups) || !Array.isArray(d.gexp) || !Array.isArray(d.sets)) throw new Error("This is not a valid backup file.");
-      var p = db.profile; db = Object.assign(empty(), d); if (!db.profile) db.profile = p; save();
+      var p = db.profile, ac = db.account; db = Object.assign(empty(), d); if (!db.profile) db.profile = p; db.account = ac; save();
     }
   };
 })(window);

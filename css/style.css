@@ -50,3 +50,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;t
 .gcard{cursor:pointer;border:1px solid transparent}.gcard:hover,.gcard:focus-visible{border-color:var(--ac);outline:0}.gcard h3{margin:0 0 2px}
 .sec{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px}.sec h3{margin:0}.sec a,.sec button{background:none;border:0;color:var(--ac);font:inherit;font-size:14px;cursor:pointer;padding:0}
 @media (min-width:860px){#fab{bottom:28px;right:32px}}
+.welcome .otp{text-align:center;font-size:28px;letter-spacing:10px;font-weight:700}.welcome .linkbtn{background:none;border:0;color:var(--ac);font:inherit;font-size:14px;cursor:pointer;padding:0}.welcome .linkbtn:disabled{color:var(--mu);cursor:default}.welcome .sub{margin-top:10px}
