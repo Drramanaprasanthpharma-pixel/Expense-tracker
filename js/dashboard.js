@@ -4,24 +4,52 @@
   var sum = function (l, f) { return l.filter(f || function () { return true; }).reduce(function (s, x) { return s + x.amount; }, 0); };
   var months = function (n) { var o = [], d = new Date(); d.setDate(1); for (var i = 0; i < n; i++) { o.unshift(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); d.setMonth(d.getMonth() - 1); } return o; };
 
+  var cardBtn = function (act, label, cls) { return '<button class="' + (cls || "btn") + '" data-act="' + act + '">' + label + "</button>"; };
+  var meIn = function (g) {   // the member that matches the saved profile name (full name or first name)
+    var p = Store.db.profile; if (!p) return null; var full = p.name.toLowerCase(), first = full.split(" ")[0];
+    return g.members.find(function (m) { var n = m.name.toLowerCase(); return n === full || n === first; }) || null;
+  };
+  function personalHome(db, td, mo) {
+    var isInc = function (x) { return x.type === "income"; }, ind = db.expenses.filter(function (x) { return !isInc(x); }), inc = db.expenses.filter(isInc);
+    if (!db.expenses.length) return '<div class="card start"><div class="em">💸</div><h3>Track your first expense</h3><p class="mu">Add what you spend or earn. Your totals, charts and monthly report will show up here.</p>' + cardBtn("qind", "＋ Add expense or income") + '<p class="mu" style="margin:6px 0 0">Splitting costs with friends or flatmates? Tap <b>Groups</b> at the top.</p></div>';
+    var inMo = function (x) { return x.date.indexOf(mo) === 0; }, cat = {};
+    ind.filter(inMo).forEach(function (x) { cat[x.category] = (cat[x.category] || 0) + x.amount; });
+    var mExp = sum(ind, inMo), mInc = sum(inc, inMo), mTx = db.expenses.filter(inMo).length;
+    var six = months(6).map(function (m) { var f = function (x) { return x.date.indexOf(m) === 0; }; return { label: m, value: sum(ind, f) }; });
+    var recent = db.expenses.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 5);
+    return '<div class="card hero"><span class="mu">Spent this month</span><span class="big">' + inr(mExp) + '</span><div class="hero-row"><span class="mu">Income<b>' + inr(mInc) + '</b></span><span class="mu">Left<b>' + inr(mInc - mExp) + '</b></span></div></div>' +
+      '<div class="grid2"><div class="card"><span class="mu">Today</span><b>' + inr(sum(ind, function (x) { return x.date === td; })) + '</b></div><div class="card"><span class="mu">Transactions this month</span><b>' + mTx + '</b></div></div>' +
+      (Object.keys(cat).length ? '<div class="card"><p class="mu">Where your money went this month</p>' + Charts.donut(Object.keys(cat).map(function (k) { return { label: k, value: cat[k] }; })) + "</div>" : "") +
+      (six.some(function (x) { return x.value > 0; }) ? '<div class="card"><p class="mu">Last 6 months</p>' + Charts.bars(six) + "</div>" : "") +
+      '<div class="sec"><h3>Recent</h3><button data-act="go" data-page="ind">See all</button></div>' +
+      recent.map(function (r) { var i = isInc(r); return '<div class="card tx"><div><b>' + esc(r.title) + '</b><p class="mu">' + fdate(r.date) + " · " + esc(r.category) + '</p></div><div class="amt' + (i ? " pos" : "") + '">' + (i ? "+" : "") + inr(r.amount) + "</div></div>"; }).join("");
+  }
+  function groupHome(db, mo) {
+    if (!db.groups.length) return '<div class="card start"><div class="em">👥</div><h3>Split costs with friends</h3><p class="mu">Create a group for your flat, trip or team. Add expenses, see who owes whom, and settle up. Share the invite code so everyone sees the same data on their phone.</p>' + cardBtn("qnew", "＋ Create a group") + cardBtn("gjoin", "I have an invite code", "ghost") + "</div>";
+    var owed = 0, owe = 0, matched = false;
+    var cards = db.groups.map(function (g) {
+      var ids = g.members.map(function (m) { return m.id; }), ex = db.gexp.filter(function (e) { return e.gid === g.id; }), st = db.sets.filter(function (e) { return e.gid === g.id; });
+      var tot = P.balances(ids, ex, st), sug = P.suggest(tot), me = meIn(g);
+      if (me && tot[me.id]) { matched = true; var b = tot[me.id].balance; if (b > 0) owed += b; else owe -= b; }
+      var mt = sum(ex, function (e) { return e.date.indexOf(mo) === 0; });
+      return '<div class="card gcard" tabindex="0" role="button" data-act="gopen" data-id="' + g.id + '"><div class="tx"><div><h3>' + esc(g.name) + '</h3><p class="mu">' + g.members.length + " members · " + inr(mt) + ' this month</p></div><div class="amt ' + (sug.length ? "set" : "pos") + '">' + (sug.length ? sug.length + " to settle" : "All settled ✅") + "</div></div></div>";
+    }).join("");
+    var mine = matched ? '<div class="card hero"><span class="mu">Your balance across groups</span><div class="hero-row" style="margin-top:8px"><span class="mu">You get<b>' + inr(owed / 100) + '</b></span><span class="mu">You owe<b>' + inr(owe / 100) + "</b></span></div></div>" : "";
+    return mine + '<div class="sec"><h3>Your groups</h3><button data-act="qnew">＋ New group</button></div>' + cards + '<div class="row" style="margin-top:4px">' + cardBtn("gjoin", "Join with a code", "ghost") + '<button class="ghost" data-act="go" data-page="rep">Reports</button>' + "</div>";
+  }
   A.page("dash", function () {
-    var db = Store.db, td = A.today(), mo = td.slice(0, 7), isInc = function (x) { return x.type === "income"; };
-    var ind = db.expenses.filter(function (x) { return !isInc(x); }), inc = db.expenses.filter(isInc), ge = db.gexp, cat = {};
-    var inMo = function (x) { return x.date.indexOf(mo) === 0; }, isT = function (x) { return x.date === td; };
-    ind.concat(ge).filter(inMo).forEach(function (x) { cat[x.category] = (cat[x.category] || 0) + x.amount; });
-    var mExp = sum(ind, inMo), mInc = sum(inc, inMo);
-    var recent = db.expenses.map(function (x) { return { t: x.title, d: x.date, a: x.amount, i: isInc(x), s: x.category + (isInc(x) ? " · income" : " · personal") }; }).concat(ge.map(function (x) {
-      var g = db.groups.find(function (y) { return y.id === x.gid; }); return { t: x.title, d: x.date, a: x.amount, s: x.category + " · " + (g ? g.name : "group") };
-    })).sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 6);
-    A.view('<div class="grid3"><div class="card"><span class="mu">Today’s expenses</span><b>' + inr(sum(ind, isT)) + '</b></div>' +
-      '<div class="card"><span class="mu">Month expenses</span><b class="neg">' + inr(mExp) + '</b></div>' +
-      '<div class="card"><span class="mu">Total expenses</span><b>' + inr(sum(ind) + sum(ge)) + '</b></div><div class="card"><span class="mu">Group</span><b>' + inr(sum(ge)) + '</b></div>' +
-      '<div class="card"><span class="mu">Transactions</span><b>' + (db.expenses.length + ge.length + db.sets.length) + '</b></div></div>' +
-      '<div class="row" style="margin-bottom:12px"><button class="btn" data-act="qind">+ Transaction</button><button class="ghost" data-act="qgrp">+ Group expense</button><button class="ghost" data-act="qnew">+ Group</button></div>' +
-      '<div class="card"><p class="mu">This month by category</p>' + Charts.donut(Object.keys(cat).map(function (k) { return { label: k, value: cat[k] }; })) + '</div>' +
-      '<div class="card"><p class="mu">Last 6 months (expenses)</p>' + Charts.bars(months(6).map(function (m) { var f = function (x) { return x.date.indexOf(m) === 0; }; return { label: m, value: sum(ind, f) + sum(ge, f) }; })) + '</div>' +
-      "<h3>Recent transactions</h3>" + (recent.length ? recent.map(function (r) { return '<div class="card tx"><div><b>' + esc(r.t) + '</b><p class="mu">' + fdate(r.d) + " · " + esc(r.s) + '</p></div><div class="amt' + (r.i ? " pos" : "") + '">' + (r.i ? "+" : "") + inr(r.a) + "</div></div>"; }).join("") : '<div class="empty">No transactions yet. Add your first one above.</div>'));
+    var db = Store.db, td = A.today(), mo = td.slice(0, 7), p = db.profile, hr = new Date().getHours();
+    var greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+    var label = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+    A.view('<div class="hello"><h2>' + greet + (p ? ", " + esc(p.name.split(" ")[0]) : "") + ' 👋</h2><p class="mu">' + label + "</p></div>" + (db.mode === "group" ? groupHome(db, mo) : personalHome(db, td, mo)));
   });
+  A.act("fab", function () {
+    if (Store.db.mode !== "group") return Ind.form();
+    var g = Grp.active();
+    if (!g) { S.page = "groups"; A.render(); return A.toast("Create or join a group first.", true); }
+    Grp.gform(g);
+  });
+  A.act("gopen", function (el) { S.gid = el.dataset.id; S.page = "sett"; A.render(); });
   A.act("qind", function () { Ind.form(); });
   A.act("qgrp", function () {
     Store.db.mode = "group"; var g = Grp.active();

@@ -16,13 +16,14 @@
       <h1>₹ Expense Tracker</h1>
       <span id="sy" class="sy" role="status"></span>
       <div class="seg" id="mode" role="tablist" aria-label="Mode">
-        <button data-act="mode" data-mode="individual">Individual</button>
-        <button data-act="mode" data-mode="group">Group</button>
+        <button data-act="mode" data-mode="individual" title="Your own income and expenses">Personal</button>
+        <button data-act="mode" data-mode="group" title="Shared expenses with friends or flatmates">Groups</button>
       </div>
-      <button class="ic" data-act="go" data-page="set" aria-label="Settings">⚙️</button>
+      <button class="ic" data-act="go" data-page="set" aria-label="Settings" title="Settings and profile">⚙️</button>
     </header>
     <main id="view"></main>
   </div>
+  <button id="fab" data-act="fab">＋ Add</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="js/storage.js"></script>

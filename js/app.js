@@ -71,6 +71,8 @@
     if (S.page !== "set" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
     $("#nav").innerHTML = nav.map(function (n) { return '<button data-act="go" data-page="' + n[0] + '" class="' + (S.page === n[0] ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</button>"; }).join("");
     $$("#mode button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === db.mode); b.setAttribute("aria-selected", b.dataset.mode === db.mode); });
+    $("#fab").hidden = S.page === "set";
+    $("#fab").textContent = db.mode === "group" ? "＋ Add group expense" : "＋ Add expense";
     (pages[S.page] || pages.dash)();
     if (!keep) window.scrollTo(0, 0);
   }
@@ -81,6 +83,9 @@
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && $("#view").contains(a)) { pend = true; return; }
     pend = false; render(true);
   }
+  document.addEventListener("keydown", function (e) {   // make card-buttons work with the keyboard
+    var t = e.target; if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("[role=button][data-act]")) { e.preventDefault(); t.click(); }
+  });
   document.addEventListener("focusout", function () { if (pend) setTimeout(refresh, 80); });
   acts.go = function (el) { S.page = el.dataset.page; render(); };
   acts.mode = function (el) { Store.db.mode = el.dataset.mode; S.page = "dash"; Store.save(); render(); };
