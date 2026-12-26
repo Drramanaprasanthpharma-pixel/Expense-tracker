@@ -40,7 +40,7 @@
       signedIn:function(){return !!sess;}, user:function(){return sess&&sess.user;},
       sendSignupOtp:function(name,phone,email){return call("/otp",{email:email,data:{full_name:name,phone:phone},create_user:true}).then(function(){ });},
       sendLoginOtp:function(email){return call("/otp",{email:email,create_user:false}).then(function(){ });},
-      verify:function(email,code,signup){return call("/verify",{type:signup?"signup":"email",email:email,token:code}).then(setSession);},
+      verify:function(email,code,signup){return call("/verify",{type:"email",email:email,token:code}).then(setSession);},
       getToken:function(){if(!sess)return Promise.resolve(null);if(sess.expires_at-env.now()/1000>60)return Promise.resolve(sess.access_token);return refresh().then(function(){return sess?sess.access_token:null;});},
       refresh:refresh,
       logout:function(){var t=sess&&sess.access_token;sess=null;persist();if(t)call("/logout?scope=local",{},t).then(null,function(){});}
