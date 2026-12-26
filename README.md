@@ -1,31 +1,28 @@
 # Expense Tracker
 
-A frontend-only expense tracker in plain HTML, CSS and JavaScript. Data is saved in your browser, with optional multi-device sync through Supabase.
+A frontend-only expense tracker in plain HTML, CSS and JavaScript. Personal data is saved in your browser. Optional group sharing uses Supabase.
 
-## Registration and login
-New users enter their full name and mobile number with country code. Supabase sends a one-time SMS code to verify ownership of the number. Returning users enter their mobile number and verify a fresh SMS code. No email address, password, or login-type selector is required.
+## Getting started
+Enter your name and mobile number, then press Continue. There is no login type, email, password, SMS, OTP, or phone verification. Your name and number are used only as a local profile label on this device; they are not credentials and do not prove identity.
 
-The full name is collected during registration and stored as the user's profile. The phone number is the verified Auth identity. Configure a supported SMS provider (such as Twilio, Twilio Verify, MessageBird, or Vonage) and enable Phone sign-up in Supabase Auth before deploying. Configure rate limits and CAPTCHA to protect SMS sending from abuse. SMS delivery costs and local regulatory requirements may apply.
+**Important:** Anyone with access to this browser profile can open its local expense data. Since there is no authentication, entering the same name and phone number on another device does not restore the same account or its data. Use the built-in JSON backup/restore to move personal data between devices.
 
-## Supabase setup
-1. Run `supabase/setup.sql`.
-2. Run `supabase/setup-login.sql`.
-3. Enable Phone sign-in in Supabase Auth and configure a supported SMS provider.
-4. Set the project URL and publishable key in `js/config.js`. Never put a service-role or secret key in browser code.
-
-Existing email-auth accounts are not automatically converted to phone identities. Do not automatically mark historical profile numbers as verified; each account owner must prove control of their phone number first.
+## Supabase setup (optional group sharing)
+1. Run `supabase/setup.sql` if you want shared groups.
+2. Set the project URL and publishable key in `js/config.js`.
+3. Do not enable Supabase Auth for this local-only profile flow. The phone-OTP login path is disabled.
 
 ## App features
 - Personal income and expense tracking, summaries, charts and reports.
 - Group expenses, equal/custom splits, balances and settlement suggestions.
-- Multi-device sync through Supabase.
+- Optional group sharing through Supabase invite codes.
 - WhatsApp report sharing and JSON backup/restore.
 
 ## Run locally
 Open `index.html` or run `python3 -m http.server 8000`.
 
 ## Tests
-Run `node tests/settlements.test.js`, `node tests/sync.test.js`, and `node tests/auth.test.js`.
+Run `node tests/settlements.test.js` and `node tests/sync.test.js`.
 
 ## Deploy
 Vercel: import this repository, leave Framework as "Other" and leave build and output settings empty.
