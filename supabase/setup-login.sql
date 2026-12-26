@@ -255,5 +255,5 @@ grant execute on function et2_me(), et2_set_profile(text, text), et2_create(text
 
 notify pgrst, 'reload schema';
 
--- OPTIONAL, run later once everyone uses login: close the old no-login functions so the invite code alone is no longer enough.
--- revoke execute on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from anon, authenticated;
+-- Disable the legacy invite-code-only endpoints. Cloud sync now requires an authenticated email-OTP session.
+revoke execute on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from anon, authenticated;
