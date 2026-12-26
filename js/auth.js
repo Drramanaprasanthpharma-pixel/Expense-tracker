@@ -5,7 +5,7 @@
     var sess = null, rp = null, cfg = env.cfg || {};
     try { sess = JSON.parse(env.storage.getItem(KEY)); } catch (e) {}
     var ok = function () { return !!(cfg.url && cfg.key); };
-    var base = function () { return cfg.url.replace(/\\/+$/, "") + "/auth/v1"; };
+    var base = function () { return cfg.url.replace(/\/+$/, "") + "/auth/v1"; };
     var persist = function () { try { if (sess) env.storage.setItem(KEY, JSON.stringify(sess)); else env.storage.removeItem(KEY); } catch (e) {} };
     var headers = function (tok) { var h = { "Content-Type":"application/json", apikey:cfg.key }; if (tok) h.Authorization = "Bearer " + tok; return h; };
     function call(path, body, tok, method) {
