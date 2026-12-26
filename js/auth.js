@@ -1,6 +1,6 @@
 /* Email OTP authentication for Expense Tracker. No password or phone/SMS auth. */
 (function (root) {
-  var KEY = "expense-tracker:auth";
+  var KEY = "expense-tracker:email-auth";
   function create(env) {
     var sess = null, rp = null, cfg = env.cfg || {};
     try { sess = JSON.parse(env.storage.getItem(KEY)); } catch (e) {}
