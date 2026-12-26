@@ -64,7 +64,7 @@
     if (w.Auth && Auth.signedIn()) {   // phone is the verified login, only the name can change
       return modal("Edit name", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label>', function (fd) {
         var n = fd.get("n").trim(); if (n.length < 2) return "Enter your name.";
-        Store.db.profile = { name: n, phone: p.phone }; commit("Name updated"); Sync.setName(n).then(null, function () { });
+        Store.db.profile = { name: n, phone: p.phone }; commit("Name updated"); Sync.setProfile(n, p.phone).then(null, function () { });
       });
     }
     modal("Edit profile", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Mobile number<input name="p" type="tel" inputmode="tel" maxlength="18" value="' + esc(fphone(p.phone)) + '"></label>', function (fd) {
