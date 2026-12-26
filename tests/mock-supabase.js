@@ -1,7 +1,7 @@
 // In-memory stand-in for Supabase Auth (phone OTP) and the functions in supabase/setup.sql + setup-login.sql.
 module.exports = function mockSupabase(opts) {
   opts = opts || {};
-  const users = new Map(), otps = new Map(), access = new Map(), refresh = new Map();   // phone->user, phone->code, token->uid
+  const users = new Map(), otps = new Map(), passwords = new Map(), access = new Map(), refresh = new Map();   // phone->user, phone->code, token->uid
   const profiles = new Map(), members = new Set(), rows = new Map(), personal = new Map(); let seq = 0, n = 0;
   const calls = [], T = { now: () => Math.floor(Date.now() / 1000), ttl: 3600 };
   const res = (status, j) => ({ ok: status < 400, status, text: async () => (j === undefined ? "" : JSON.stringify(j)), json: async () => j });
@@ -22,6 +22,8 @@ module.exports = function mockSupabase(opts) {
       otps.delete(body.phone); if (!users.has(body.phone)) users.set(body.phone, "u-" + (users.size + 1));
       return res(200, session(users.get(body.phone), body.phone));
     }
+    if (path === "/auth/v1/token?grant_type=password") { const uid = users.get(body.phone); if (!uid || passwords.get(uid) !== body.password) return res(400, { error_code: "invalid_credentials", msg: "Invalid login credentials" }); return res(200, session(uid, body.phone)); }
+    if (path === "/auth/v1/user" && h.Authorization) { const uid = access.get(h.Authorization.replace("Bearer ", "")); if (!uid) return err("not_signed_in"); passwords.set(uid, body.password); const ph = [...users].find(([, id]) => id === uid)[0]; return res(200, { id: uid, phone: ph }); }
     if (path.startsWith("/auth/v1/token")) { const r = refresh.get(body.refresh_token); if (!r) return res(400, { error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" }); refresh.delete(body.refresh_token); return res(200, session(r.uid, r.phone)); }
     if (path.startsWith("/auth/v1/logout")) return res(204);
     // ---- database functions
@@ -50,5 +52,5 @@ module.exports = function mockSupabase(opts) {
     if (fn === "et_pull") return res(200, [...rows.entries()].filter(([k, r]) => k.startsWith(b.p_code + "|") && r.seq > b.p_since).map(([, r]) => r).sort((x, y) => x.seq - y.seq));
     return err("unknown_function " + fn);
   }
-  return { fetch, calls, T, otps, users, profiles, members, personal, expire: (tok) => { (opts.expired = opts.expired || new Set()).add(tok); } };
+  return { fetch, calls, T, otps, users, passwords, profiles, members, personal, expire: (tok) => { (opts.expired = opts.expired || new Set()).add(tok); } };
 };

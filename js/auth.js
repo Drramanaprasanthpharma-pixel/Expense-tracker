@@ -12,8 +12,8 @@
     var persist = function () { try { if (sess) env.storage.setItem(KEY, JSON.stringify(sess)); else env.storage.removeItem(KEY); } catch (e) { } };
     var headers = function (tok) { var h = { "Content-Type": "application/json", apikey: cfg.key }; if (tok) h.Authorization = "Bearer " + tok; return h; };
 
-    function call(path, body, tok) {
-      return env.fetch(base() + path, { method: "POST", headers: headers(tok), body: JSON.stringify(body || {}) }).then(function (r) {
+    function call(path, body, tok, method) {
+      return env.fetch(base() + path, { method: method || "POST", headers: headers(tok), body: JSON.stringify(body || {}) }).then(function (r) {
         return r.text().then(function (t) {
           var j = {}; try { j = t ? JSON.parse(t) : {}; } catch (e) { }
           if (!r.ok) { var e = new Error(j.msg || j.message || j.error_description || "HTTP " + r.status); e.status = r.status; e.code = j.error_code || j.code || ""; throw e; }
@@ -58,6 +58,8 @@
       user: function () { return sess && sess.user; },
       sendOtp: function (phone) { return call("/otp", { phone: phone, channel: "sms" }).then(function () { }); },
       verify: function (phone, code) { return call("/verify", { type: "sms", phone: phone, token: code }).then(setSession); },
+      signInWithSecret: function (phone, secret) { return call("/token?grant_type=password", { phone: phone, password: secret }).then(setSession); },
+      setSecret: function (secret) { if (!sess) return Promise.reject(new Error("not_signed_in")); return call("/user", { password: secret }, sess.access_token, "PUT").then(function (j) { if (j && j.id) sess.user.id = j.id; persist(); return sess; }); },
       getToken: function () {
         if (!sess) return Promise.resolve(null);
         if (sess.expires_at - env.now() / 1000 > 60) return Promise.resolve(sess.access_token);
