@@ -26,8 +26,8 @@
       if (e && e.net) return "No connection. Check your internet and try again.";
       if (e && (e.status === 429 || /rate_limit/.test(c))) return "Please wait a minute before asking for another code.";
       if (/otp_expired|otp_invalid|invalid/i.test(c + m) || (e && (e.status === 400 || e.status === 403) && /token|otp|expired/i.test(m))) return "That code is wrong or has expired. Ask for a new one.";
-      if (/provider|otp_disabled|sms.*(disabled|not enabled)/i.test(c + m)) return "Phone login is not switched on for this project yet.";
-      if (/sms_send_failed|sms/i.test(c + m)) return "The text message could not be sent. Please try again later.";
+      if (/phone_provider_disabled|otp_disabled|unsupported phone provider|phone.*(signup|login).*disabled/i.test(c + " " + m)) return "Phone login is not switched on for this project yet.";
+      if (/sms_send_failed|sending.*(sms|otp)|confirmation otp|to provider/i.test(c + " " + m)) return "The text message could not be sent. While testing, the number must be added as a test number in Supabase (Authentication, Phone, Test phone numbers). Details: " + m;
       if (/phone/i.test(m) && /invalid/i.test(m)) return "That phone number is not valid.";
       return m || "Something went wrong. Please try again.";
     }

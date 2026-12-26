@@ -41,6 +41,11 @@ const cfg = { url: "https://x.supabase.co", key: "sb_publishable_x" };
   const sf = mk({ fetch: mock({ smsFails: true }).fetch, storage: mem() }); await assert.rejects(sf.sendOtp("+919876543210"), (e) => /could not be sent/.test(sf.explain(e)));
   const down = mk({ fetch: async () => { throw new TypeError("offline"); }, storage: mem() }); await assert.rejects(down.sendOtp("+919876543210"), (e) => e.net === true);
 
+  // a failed SMS must not be reported as "phone login is off" (the message contains the word "provider")
+  const a2 = mk({ storage: mem() });
+  assert.match(a2.explain({ status: 500, code: "", message: "Error sending confirmation OTP to provider: Authenticate" }), /could not be sent.*test number/);
+  assert.match(a2.explain({ status: 400, code: "phone_provider_disabled", message: "Unsupported phone provider" }), /not switched on/);
+
   // logout clears the session
   const L = mk({ storage: mem() }); await L.sendOtp("+919876543210"); await L.verify("+919876543210", "123456"); L.logout(); assert.equal(L.signedIn(), false);
   console.log("auth: all tests passed");
