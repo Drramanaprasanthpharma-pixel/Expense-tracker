@@ -148,8 +148,8 @@ grant execute on function et2_me(), et2_set_profile(text, text), et2_create(text
 
 notify pgrst, 'reload schema';
 
--- OPTIONAL, run later once everyone uses login: close the old no-login functions so the invite code alone is no longer enough.
--- revoke execute on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from anon, authenticated;-- Save profile details collected during email-OTP registration. Phone is profile data, not an auth factor.
+-- Disable legacy invite-code-only endpoints. All cloud sync now requires a verified email-OTP session.
+revoke execute on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from anon, authenticated;-- Save profile details collected during email-OTP registration. Phone is profile data, not an auth factor.
 drop function if exists et2_set_profile(text);
 create or replace function et2_set_profile(p_name text, p_phone text) returns void
 language plpgsql security definer set search_path = public as $$
