@@ -22,6 +22,12 @@ const cfg = { url: "https://x.supabase.co", key: "sb_publishable_x" };
   assert.equal(A.signedIn(), false);
   await A.verify("+919876543210", "123456");
   assert.equal(A.signedIn(), true); assert.equal(A.user().phone, "+919876543210"); const uid = A.user().id;
+  await A.setSecret("safe-secret-2026");
+  assert.equal(srv.passwords.get(uid), "safe-secret-2026"); // mock represents the Auth password store
+  const passwordLogin = mk({ storage: mem() });
+  await passwordLogin.signInWithSecret("+919876543210", "safe-secret-2026");
+  assert.equal(passwordLogin.user().id, uid);
+  await assert.rejects(mk({ storage: mem() }).signInWithSecret("+919876543210", "wrong-secret"), (e) => /invalid_credentials/.test(e.code));
   assert.equal(mk().signedIn(), true);                                   // session survives a reload
 
   // the same number always gives the same account
