@@ -20,7 +20,7 @@ const cfg={url:"https://x.supabase.co",key:"sb_publishable_x",phoneLogin:true};
  const C=mk();await C.sendSignupOtp("Other User","+919000000001");await C.verify("+919000000001","123456");assert.notEqual(C.user().id,A.user().id);
  const exp=mk({getItem:k=>k==="expense-tracker:phone-auth"?JSON.stringify({access_token:"x",refresh_token:"revoked",expires_at:1,user:{id:"u",phone:"+919000000002"}}):null,setItem(){},removeItem(){}});
  assert.equal(await exp.getToken(),null);assert.equal(exp.signedIn(),false);assert.equal(signedOut,1);
- const rate=mock({rateLimit:true}),limited=mk(undefined,rate);await assert.rejects(limited.sendLoginOtp("+919876543210"),e=>/wait before/.test(limited.explain(e)));
+ const rate=mock({rateLimit:true}),limited=mk(undefined,rate);await assert.rejects(limited.sendLoginOtp("+919876543210"),e=>/wait before/.test(e.message));
  const down=create({cfg,fetch:async()=>{throw new TypeError("offline");},storage:mem(),now:()=>now});await assert.rejects(down.sendLoginOtp("+919876543210"),e=>e.net===true);
  assert.equal(srv.calls.some(x=>/email|password/.test(x)),false);
  console.log("auth: all phone OTP tests passed");
