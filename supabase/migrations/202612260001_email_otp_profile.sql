@@ -14,7 +14,7 @@ begin
   p_name := btrim(coalesce(p_name, ''));
   p_phone := btrim(coalesce(p_phone, ''));
   if char_length(p_name) < 2 or char_length(p_name) > 40 then raise exception 'bad_name'; end if;
-  if p_phone !~ '^\+[1-9][0-9]{7,14}$' then raise exception 'bad_phone'; end if;
+  if p_phone !~ '^[+][1-9][0-9]{7,14}$' then raise exception 'bad_phone'; end if;
   insert into public.et_profiles (user_id, name, phone)
   values (v, p_name, p_phone)
   on conflict (user_id) do update
