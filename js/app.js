@@ -77,10 +77,10 @@
     if (w.Auth && Auth.required()) { if (!Auth.signedIn() || !db.profile) return w.Login.render(); }   // phone login on: must be signed in
     else if (!db.profile) return gate();
     $("#app").classList.remove("gate");
-    if (S.page !== "set" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
+    if (S.page !== "set" && S.page !== "data" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
     $("#nav").innerHTML = nav.map(function (n) { return '<button data-act="go" data-page="' + n[0] + '" class="' + (S.page === n[0] ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</button>"; }).join("");
     $$("#mode button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === db.mode); b.setAttribute("aria-selected", b.dataset.mode === db.mode); });
-    $("#fab").hidden = S.page === "set";
+    $("#fab").hidden = S.page === "set" || S.page === "data";
     $("#fab").textContent = db.mode === "group" ? "＋ Add group expense" : "＋ Add expense";
     (pages[S.page] || pages.dash)();
     if (!keep) window.scrollTo(0, 0);

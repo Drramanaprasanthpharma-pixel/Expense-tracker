@@ -193,7 +193,19 @@
         env.store.save(true); return g;
       }, function (e) { undo(); throw (e.message === "no_group" ? new Error("No group found with this code.") : e); });
     }
+    function diffCount(sc) {
+      var snap = meta().snap[sc.key] || {}, rows = sc.rows(), c = 0;
+      Object.keys(rows).forEach(function (k) { if (snap[k] !== canon(rows[k].data)) c++; });
+      Object.keys(snap).forEach(function (k) { if (!rows[k]) c++; });
+      return c;
+    }
     return {
+      pending: function () {   // how many records on this device are not uploaded yet
+        var o = { personal: authed() ? diffCount(meScope()) : 0, groups: {} };
+        env.store.db.groups.forEach(function (g) { if (g.sync) o.groups[g.code] = diffCount(groupScope(g.code, g)); });
+        return o;
+      },
+      resync: function () { var m = meta(); m.snap = {}; m.seq = {}; restoredFor = null; return run(); },   // forget what was synced and compare everything again
       configured: cfgOk, status: function () { return st; }, run: run, join: join,
       account: function () { return rpc("et2_me", {}); },
       setName: function (n) { return rpc("et2_set_profile", { p_name: n }); },

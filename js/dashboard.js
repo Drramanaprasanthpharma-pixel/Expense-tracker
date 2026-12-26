@@ -101,10 +101,39 @@
     if (!win) A.toast("Allow pop-ups to open WhatsApp.", true);
   });
 
+  // ---------- everything stored on THIS device (to compare phone vs computer) ----------
+  A.page("data", function () {
+    var db = Store.db, ss = Sync.status(), In = Auth.signedIn(), pend = Sync.configured() ? Sync.pending() : { personal: 0, groups: {} };
+    var pendTotal = pend.personal + Object.keys(pend.groups).reduce(function (a, k) { return a + pend.groups[k]; }, 0);
+    var row = function (k, v) { return '<div class="tx"><span class="mu">' + k + "</span><b>" + v + "</b></div>"; };
+    var exp = db.expenses.filter(function (x) { return x.type !== "income"; }).length, inc = db.expenses.length - exp;
+    var u = Auth.user();
+    var html = '<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="go" data-page="set">← Settings</button></div><h3>Data on this device</h3>' +
+      '<div class="card"><p class="mu">Account</p>' + row("Logged in", In ? "Yes ✓" : "No") + (In ? row("Phone", esc(A.fphone(u.phone))) + row("Account ID", esc(String(u.id).slice(0, 8)) + "…") : "") + row("Name", esc(db.profile ? db.profile.name : "—")) + "</div>" +
+      '<div class="card"><p class="mu">Sync</p>' + row("Status", ss.state === "ok" ? "Up to date ✓" : ss.state === "syncing" ? "Syncing…" : ss.state === "off" ? "Off" : ss.state === "offline" ? "Offline" : "Problem") +
+      (ss.msg ? row("Message", esc(ss.msg)) : "") + (ss.last ? row("Last synced", new Date(ss.last).toLocaleTimeString()) : "") + (Sync.configured() ? row("Waiting to upload", pendTotal ? '<span class="neg">' + pendTotal + " change(s)</span>" : "Nothing ✓") : row("Cloud", "Not set up")) +
+      '<div class="row" style="margin-top:10px"><button class="btn" data-act="ssync">Sync now</button><button class="ghost" data-act="sre">Re-upload everything</button></div></div>' +
+      '<div class="card"><p class="mu">Personal</p>' + row("Expenses", exp) + row("Income entries", inc) + "</div>" +
+      '<div class="card"><p class="mu">Groups on this device (' + db.groups.length + ")</p>" + (db.groups.length ? db.groups.map(function (g) {
+        var nx = db.gexp.filter(function (e) { return e.gid === g.id; }).length, ns = db.sets.filter(function (e) { return e.gid === g.id; }).length, pg = pend.groups[g.code];
+        return '<div style="padding:8px 0;border-top:1px solid var(--bd,#2a3550)"><b>' + esc(g.name) + '</b> <span class="mu">code ' + esc(g.code) + "</span><br>" + (g.sync ? '<span class="pos">☁ synced</span>' : '<span class="neg">this device only (not uploaded)</span>') +
+          ' <span class="mu">· ' + g.members.length + " members · " + nx + " expenses · " + ns + " settlements" + (pg ? " · " + pg + " waiting" : "") + "</span></div>";
+      }).join("") : '<p class="mu">None</p>') + "</div>" +
+      '<details class="card"><summary>All personal entries (' + db.expenses.length + ")</summary>" + (db.expenses.length ? db.expenses.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).map(function (x) {
+        return '<div class="tx" style="padding:6px 0"><span>' + fdate(x.date) + " · " + esc(x.title) + ' <span class="mu">' + esc(x.category || "") + "</span></span><b>" + (x.type === "income" ? "+" : "") + inr(x.amount) + "</b></div>";
+      }).join("") : '<p class="mu">None</p>') + "</details>" +
+      '<div class="row" style="margin-top:6px"><button class="ghost" data-act="sexp">Download backup (JSON)</button></div>';
+    A.view(html);
+  });
+  A.act("sre", function () {
+    A.confirmBox("Compare everything on this device with your account again and upload what is missing? Nothing is deleted.", function () {
+      A.toast("Re-uploading…"); Sync.resync().then(function () { var s = Sync.status(); A.toast(s.state === "ok" ? "Done. Everything is uploaded." : s.msg || "Sync failed", s.state !== "ok"); A.render(true); });
+    }, "Re-upload");
+  });
   A.page("set", function () {
     var ss = Sync.status(), on = Sync.configured(), In = Auth.signedIn();
     A.view('<h3>Settings</h3><div class="note">Data is saved in this browser (LocalStorage). ' + (on ? (In ? 'You are logged in. Your expenses and groups are saved to your account and follow you to any device you log in on.' : 'Groups with sync turned on are also stored in the cloud and shared by invite code; individual income and expenses stay on this device.') : 'Cloud sync is off. Add your Supabase URL and key in js/config.js to share groups across devices.') + ' Export backups regularly.</div>' +
-      '<div class="card"><p>Your profile</p><p style="margin:6px 0 10px"><b>' + esc(Store.db.profile.name) + '</b><br><span class="mu">' + esc(A.fphone(Store.db.profile.phone)) + '</span>' + (In ? ' <span class="pos">✓ verified</span>' : '') + '</p><div class="row"><button class="ghost" data-act="pedit">' + (In ? 'Edit name' : 'Edit profile') + '</button>' + (In ? '<button class="ghost" data-act="logout">Log out</button>' : '') + '</div></div>' +
+      '<button class="ghost full" style="width:100%;margin-bottom:12px" data-act="go" data-page="data">🔍 Show data on this device</button><div class="card"><p>Your profile</p><p style="margin:6px 0 10px"><b>' + esc(Store.db.profile.name) + '</b><br><span class="mu">' + esc(A.fphone(Store.db.profile.phone)) + '</span>' + (In ? ' <span class="pos">✓ verified</span>' : '') + '</p><div class="row"><button class="ghost" data-act="pedit">' + (In ? 'Edit name' : 'Edit profile') + '</button>' + (In ? '<button class="ghost" data-act="logout">Log out</button>' : '') + '</div></div>' +
       (on ? '<div class="card"><p>Cloud sync</p><p class="mu" style="margin:6px 0 10px">' + (ss.state === "error" ? "Problem: " + esc(ss.msg) : ss.state === "offline" ? "Offline. Changes will sync when you are back online." : ss.last ? "Last synced " + new Date(ss.last).toLocaleTimeString() : "Not synced yet") + '</p><button class="btn full" data-act="ssync">Sync now</button></div>' : '') +
       '<div class="card"><p>Backup</p><br><div class="row"><button class="btn" data-act="sexp">Export backup</button><button class="ghost" data-act="simp">Import backup</button></div><input type="file" id="fimp" accept="application/json" hidden></div>' +
       '<div class="card"><p>Danger zone</p><br><button class="btn red full" data-act="sclr">Clear all data</button></div>');

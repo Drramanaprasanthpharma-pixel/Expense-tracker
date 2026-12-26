@@ -70,6 +70,14 @@ const grp = (code) => ({ id: "g1", name: "Flat", desc: "", code, sync: true, mem
   out.store.db.expenses.push(exp("z", 1)); srv.calls.length = 0; await out.sync.run();
   assert.equal(srv.calls.length, 0); assert.equal(out.sync.status().state, "off");
 
+  // "Data on this device": pending counts, and a full re-upload repairs a device whose records were never uploaded
+  const p1 = await device(srv, "+919111111111"); p1.store.db.expenses.push(exp("p1", 1), exp("p2", 2));
+  assert.equal(p1.sync.pending().personal, 2); await p1.sync.run(); assert.equal(p1.sync.pending().personal, 0);
+  p1.store.db.expenses.push(exp("p3", 3)); assert.equal(p1.sync.pending().personal, 1);
+  p1.store.db.sync = { snap: {}, seq: {} };            // simulate a phone that lost track of what it uploaded
+  await p1.sync.resync(); assert.equal(p1.sync.pending().personal, 0);
+  const p2 = await device(srv, "+919111111111"); await p2.sync.run(); assert.deepEqual(p2.store.db.expenses.map((x) => x.id).sort(), ["p1", "p2", "p3"]);
+
   // logging out on a phone does not delete anything from the account
   a1.auth.logout(); a1.sync.reset();
   const a3 = await device(srv, ALICE); await a3.sync.run();
