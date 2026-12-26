@@ -109,7 +109,7 @@
     var exp = db.expenses.filter(function (x) { return x.type !== "income"; }).length, inc = db.expenses.length - exp;
     var u = Auth.user();
     var html = '<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="go" data-page="set">← Settings</button></div><h3>Data on this device</h3>' +
-      '<div class="card"><p class="mu">Account</p>' + row("Logged in", In ? "Yes ✓" : "No") + (In ? row("Phone", esc(A.fphone(u.phone))) + row("Account ID", esc(String(u.id).slice(0, 8)) + "…") : "") + row("Name", esc(db.profile ? db.profile.name : "—")) + "</div>" +
+      '<div class="card"><p class="mu">Account</p>' + row("Logged in", In ? "Yes ✓" : "No") + (In ? row("Email", esc(u.email)) + row("Phone", esc(A.fphone(u.phone))) + row("Account ID", esc(String(u.id).slice(0, 8)) + "…") : "") + row("Name", esc(db.profile ? db.profile.name : "—")) + "</div>" +
       '<div class="card"><p class="mu">Sync</p>' + row("Status", ss.state === "ok" ? "Up to date ✓" : ss.state === "syncing" ? "Syncing…" : ss.state === "off" ? "Off" : ss.state === "offline" ? "Offline" : "Problem") +
       (ss.msg ? row("Message", esc(ss.msg)) : "") + (ss.last ? row("Last synced", new Date(ss.last).toLocaleTimeString()) : "") + (Sync.configured() ? row("Waiting to upload", pendTotal ? '<span class="neg">' + pendTotal + " change(s)</span>" : "Nothing ✓") : row("Cloud", "Not set up")) +
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="ssync">Sync now</button><button class="ghost" data-act="sre">Re-upload everything</button></div></div>' +
