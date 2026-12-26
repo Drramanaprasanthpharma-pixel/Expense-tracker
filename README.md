@@ -14,20 +14,20 @@ Open `index.html` in a browser. Or serve the folder: `python3 -m http.server 800
 - **Dashboard and reports:** totals, this month, recent transactions, category donut chart, last 6 months.
 - **Settings:** export and import a JSON backup, clear all data (with confirmation).
 
-## Accounts: phone login (SMS code)
-Each phone number is one account. Log in with the same number on any device and your expenses, profile and groups are there. Nobody can use someone else's number, because a 6-digit code is texted to it.
+## Accounts: phone number + secret code
+Each account is identified by its verified phone number. On normal logins, enter the phone number and your secret code; no SMS is sent. Your name is saved in the account profile. Supabase Auth stores the secret code as a salted password hash, not as readable text.
 
-**Set up (once)**
-1. Supabase, SQL Editor: run `supabase/setup.sql`, then `supabase/setup-login.sql`.
-2. Supabase, Authentication, Sign In / Providers, **Phone**: turn it on and choose an SMS provider (Twilio, MessageBird, Vonage or TextLocal). In India, SMS providers require DLT registration (sender ID and template), which can take days and costs per message. Set sensible rate limits and CAPTCHA there to control cost.
-3. To try it without sending SMS: in the same Phone settings add **test phone numbers with a fixed code** (Supabase shows the format). Test numbers still need a provider selected, but placeholder credentials work.
-4. That is all. With `phoneLogin: "auto"` in `js/config.js`, the app asks for login as soon as the Phone provider is on. Use `true` to always require it, `false` to never.
+**Set up (once per existing account)**
+1. Sign in using **Set up secret code**.
+2. Verify that you own the registered phone number with one SMS code. This one-time verification is needed to protect existing accounts and their expense records.
+3. Enter your name and create a secret code of at least 8 characters.
+4. On future devices, use the same phone number and secret code. SMS is not needed for routine sign-in.
 
-**How it behaves**
-- First login asks for your name once. The phone number is the verified one and cannot be edited.
-- Personal income and expenses are private to your account. Groups are shared with people who join using the invite code; each member's account is recorded, so groups come back on a new device without typing the code.
-- **Log out** (Settings) removes the data from that device only; it stays in the account.
-- Before login existed, groups were protected only by the invite code. Optionally, once everyone logs in, run the commented `revoke` line at the end of `setup-login.sql` to close that old path.
+**Important**
+- The one-time setup verification requires a working Supabase Phone OTP provider or a configured Supabase test number. This does not require Twilio specifically; use any supported provider already configured for the project.
+- Do not use your name, date of birth, or an easy PIN as your secret code. Keep it private.
+- Existing account IDs, personal expenses, profiles and group memberships are retained; the change adds password authentication to the same phone-authenticated Supabase user.
+- The app still supports local-only use only if account login is disabled in configuration. In the deployed configuration, account login is required.
 
 ## Multi-device sync (groups)
 Groups sync across phones and browsers using their **invite code** (8 letters and numbers). It is optional: without a Supabase config the app stays fully local.
