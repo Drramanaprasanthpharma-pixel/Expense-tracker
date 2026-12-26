@@ -14,12 +14,13 @@ module.exports = function mockSupabase(opts) {
       if(!b.phone)return err("phone_required");
       if(b.create_user===false&&!users.has(b.phone))return err("User not found");
       if(b.create_user===true&&users.has(b.phone))return err("User already registered");
-      otps.set(b.phone,{token:"123456",data:b.data||{},signup:b.create_user!==false});return res(200,{});
+      otps.set(b.phone,{token:"123456",data:b.data||{}});return res(200,{});
     }
     if(path==="/auth/v1/verify"){
       const o=otps.get(b.phone);if(!o||o.token!==b.token||b.type!=="sms")return res(403,{error_code:"otp_expired",msg:"Token is invalid"});
       otps.delete(b.phone);let u=users.get(b.phone);
       if(!u){u={id:"u-"+(users.size+1),phone:b.phone,user_metadata:o.data};users.set(b.phone,u);}
+      else if(Object.keys(o.data).length)u.user_metadata=o.data;
       return res(200,session(u));
     }
     if(path.startsWith("/auth/v1/token?grant_type=refresh_token")){const uid=refresh.get(b.refresh_token);if(!uid)return err("Invalid Refresh Token");return res(200,session([...users.values()].find(u=>u.id===uid)));}
@@ -28,7 +29,7 @@ module.exports = function mockSupabase(opts) {
     if(/^et2_/.test(fn||"")){
       if(!uid)return err("not_signed_in");
       if(fn==="et2_me")return res(200,{profile:profiles.get(uid)||null,codes:[...members].filter(x=>x.startsWith(uid+"|")).map(x=>x.split("|")[1])});
-      if(fn==="et2_set_profile"){if(String(b.p_name).trim().length<2||!/^\+[1-9][0-9]{7,14}$/.test(b.p_phone))return err("bad_profile");profiles.set(uid,{name:b.p_name.trim(),phone:b.p_phone});return res(200);}
+      if(fn==="et2_set_profile"){if(String(b.p_name).trim().length<2||!/^[+][1-9][0-9]{7,14}$/.test(b.p_phone))return err("bad_profile");profiles.set(uid,{name:b.p_name.trim(),phone:b.p_phone});return res(200);}
       const member=c=>members.has(uid+"|"+c);
       if(fn==="et2_create"){if(hasGroup(b.p_code))return err("code_taken");rows.set(b.p_code+"|group|group",{kind:"group",id:"group",data:b.p_data,del:false,seq:++seq});members.add(uid+"|"+b.p_code);return res(200);}
       if(fn==="et2_join"){if(!hasGroup(b.p_code))return err("no_group");members.add(uid+"|"+b.p_code);return res(200);}
