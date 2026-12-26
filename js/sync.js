@@ -208,7 +208,7 @@
       resync: function () { var m = meta(); m.snap = {}; m.seq = {}; restoredFor = null; return run(); },   // forget what was synced and compare everything again
       configured: cfgOk, status: function () { return st; }, run: run, join: join,
       account: function () { return rpc("et2_me", {}); },
-      setName: function (n) { return rpc("et2_set_profile", { p_name: n }); },
+      setProfile: function (n, phone) { return rpc("et2_set_profile", { p_name: n, p_phone: phone }); },
       kick: function () { if (!isActive()) return; clearTimeout(kt); kt = setTimeout(run, 300); },
       enable: function (g) { if (!CODE_RE.test(g.code)) g.code = env.store.code(); g.sync = true; env.store.save(); },
       forget: function (code) { var m = meta(); delete m.snap[code]; delete m.seq[code]; if (authed()) rpc("et2_leave", { p_code: code }).then(null, function () { }); },
