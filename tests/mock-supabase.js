@@ -1,4 +1,4 @@
-// In-memory Supabase Auth and sync RPC mock. Email OTP only.
+// In-memory Supabase Auth and sync RPC mock. Phone OTP only.
 module.exports = function mockSupabase(opts) {
   opts=opts||{};
   const users=new Map(), otps=new Map(), access=new Map(), refresh=new Map(), profiles=new Map(), members=new Set(), rows=new Map(), personal=new Map();
@@ -10,16 +10,16 @@ module.exports = function mockSupabase(opts) {
   async function fetch(url,o){
     o=o||{};const path=url.split(".supabase.co")[1]||url,b=o.body?JSON.parse(o.body):{},h=o.headers||{};calls.push(path.split("?")[0]);
     if(path==="/auth/v1/otp"){
-      if(opts.rateLimit)return res(429,{error_code:"over_email_send_rate_limit",msg:"rate limit"});
-      if(!b.email)return err("email_required");
-      if(b.create_user===false&&!users.has(b.email))return err("User not found");
-      if(b.create_user===true&&users.has(b.email))return err("User already registered");
-      otps.set(b.email,{token:"123456",data:b.data||{},signup:b.create_user!==false});return res(200,{});
+      if(opts.rateLimit)return res(429,{error_code:"over_sms_send_rate_limit",msg:"rate limit"});
+      if(!b.phone)return err("phone_required");
+      if(b.create_user===false&&!users.has(b.phone))return err("User not found");
+      if(b.create_user===true&&users.has(b.phone))return err("User already registered");
+      otps.set(b.phone,{token:"123456",data:b.data||{},signup:b.create_user!==false});return res(200,{});
     }
     if(path==="/auth/v1/verify"){
-      const o=otps.get(b.email);if(!o||o.token!==b.token||b.type!=="email")return res(403,{error_code:"otp_expired",msg:"Token is invalid"});
-      otps.delete(b.email);let u=users.get(b.email);
-      if(!u){u={id:"u-"+(users.size+1),email:b.email,user_metadata:o.data};users.set(b.email,u);}
+      const o=otps.get(b.phone);if(!o||o.token!==b.token||b.type!=="sms")return res(403,{error_code:"otp_expired",msg:"Token is invalid"});
+      otps.delete(b.phone);let u=users.get(b.phone);
+      if(!u){u={id:"u-"+(users.size+1),phone:b.phone,user_metadata:o.data};users.set(b.phone,u);}
       return res(200,session(u));
     }
     if(path.startsWith("/auth/v1/token?grant_type=refresh_token")){const uid=refresh.get(b.refresh_token);if(!uid)return err("Invalid Refresh Token");return res(200,session([...users.values()].find(u=>u.id===uid)));}
@@ -28,7 +28,7 @@ module.exports = function mockSupabase(opts) {
     if(/^et2_/.test(fn||"")){
       if(!uid)return err("not_signed_in");
       if(fn==="et2_me")return res(200,{profile:profiles.get(uid)||null,codes:[...members].filter(x=>x.startsWith(uid+"|")).map(x=>x.split("|")[1])});
-      if(fn==="et2_set_profile"){if(String(b.p_name).trim().length<2||!/^\\+[1-9][0-9]{7,14}$/.test(b.p_phone))return err("bad_profile");profiles.set(uid,{name:b.p_name.trim(),phone:b.p_phone});return res(200);}
+      if(fn==="et2_set_profile"){if(String(b.p_name).trim().length<2||!/^\+[1-9][0-9]{7,14}$/.test(b.p_phone))return err("bad_profile");profiles.set(uid,{name:b.p_name.trim(),phone:b.p_phone});return res(200);}
       const member=c=>members.has(uid+"|"+c);
       if(fn==="et2_create"){if(hasGroup(b.p_code))return err("code_taken");rows.set(b.p_code+"|group|group",{kind:"group",id:"group",data:b.p_data,del:false,seq:++seq});members.add(uid+"|"+b.p_code);return res(200);}
       if(fn==="et2_join"){if(!hasGroup(b.p_code))return err("no_group");members.add(uid+"|"+b.p_code);return res(200);}
