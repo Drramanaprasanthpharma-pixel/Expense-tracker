@@ -18,7 +18,7 @@ const cfg={url:"https://x.supabase.co",key:"sb_publishable_x",emailLogin:true};
  const B=mk();await B.sendLoginOtp("test@example.com");await B.verify("test@example.com","123456",false);assert.equal(B.user().id,A.user().id);
  await assert.rejects(mk().sendLoginOtp("missing@example.com"),e=>/No account/.test(mk().explain(e)));
  const C=mk();await C.sendSignupOtp("Other User","+919000000001","other@example.com");await C.verify("other@example.com","123456",true);assert.notEqual(C.user().id,A.user().id);
- const exp=mk({getItem:k=>k=== "expense-tracker:auth"?JSON.stringify({access_token:"x",refresh_token:"revoked",expires_at:1,user:{id:"u",email:"x@y.com"}}):null,setItem(){},removeItem(){}});
+ const exp=mk({getItem:k=>k=== "expense-tracker:email-auth"?JSON.stringify({access_token:"x",refresh_token:"revoked",expires_at:1,user:{id:"u",email:"x@y.com"}}):null,setItem(){},removeItem(){}});
  assert.equal(await exp.getToken(),null);assert.equal(exp.signedIn(),false);assert.equal(signedOut,1);
  const rate=mk();const limited=create({cfg,fetch:mock({rateLimit:true}).fetch,storage:mem(),now:()=>now});await assert.rejects(limited.sendLoginOtp("x@y.com"),e=>/wait a minute/.test(limited.explain(e)));
  const down=create({cfg,fetch:async()=>{throw new TypeError("offline");},storage:mem(),now:()=>now});await assert.rejects(down.sendLoginOtp("x@y.com"),e=>e.net===true);
