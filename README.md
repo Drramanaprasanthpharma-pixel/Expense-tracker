@@ -3,20 +3,17 @@
 A frontend-only expense tracker in plain HTML, CSS and JavaScript. Data is saved in your browser, with optional multi-device sync through Supabase.
 
 ## Registration and login
-Every account requires a full name, phone number with country code, and email address. The email is verified with a one-time password (OTP) during registration. Every future login also uses an OTP sent to the registered email.
+New users enter their full name and mobile number with country code. Supabase sends a one-time SMS code to verify ownership of the number. Returning users enter their mobile number and verify a fresh SMS code. No email address, password, or login-type selector is required.
 
-Phone number is profile information only. It is never used for SMS verification. There is no phone OTP, SMS, password, or secret-code login.
-
-For Supabase, enable email sign-up and email confirmations. In **Authentication → Email Templates**, set both **Confirm sign up** and **Magic link or OTP** templates to use `{{ .Token }}`, not `{{ .ConfirmationURL }}`, so the user enters a code rather than following a link. Configure a production SMTP provider before public launch; Supabase's default mail service is intended for limited testing.
+The full name is collected during registration and stored as the user's profile. The phone number is the verified Auth identity. Configure a supported SMS provider (such as Twilio, Twilio Verify, MessageBird, or Vonage) and enable Phone sign-up in Supabase Auth before deploying. Configure rate limits and CAPTCHA to protect SMS sending from abuse.
 
 ## Supabase setup
 1. Run `supabase/setup.sql`.
 2. Run `supabase/setup-login.sql`.
-3. Enable email sign-up and email confirmations in Supabase Auth. Disable the Phone provider if it was previously enabled.
-4. Configure both OTP email templates as described above.
-5. Set the project URL and publishable key in `js/config.js`. Never put a service-role or secret key in browser code.
+3. Enable Phone sign-in in Supabase Auth and configure a supported SMS provider.
+4. Set the project URL and publishable key in `js/config.js`. Never put a service-role or secret key in browser code.
 
-For an existing database, apply `supabase/migrations/202612260001_email_otp_profile.sql`. It updates profile storage and does not delete users or expense rows.
+For an existing database, apply the profile and authenticated-sync migrations under `supabase/migrations`. Existing email-auth accounts are not automatically converted to phone identities.
 
 ## App features
 - Personal income and expense tracking, summaries, charts and reports.
