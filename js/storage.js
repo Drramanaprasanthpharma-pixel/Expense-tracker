@@ -23,7 +23,9 @@
   w.Store = {
     get db() { return db; }, load: load, save: save, uid: uid, code: code,
     reset: function () { db = empty(); save(true); },   // wipe everything (used when logging out)
-    clear: function () { var p = db.profile; db = empty(); db.profile = p; save(); },   // keep the profile (name, phone)
+    clear: function () {   // keep the profile and the sync memory, so the deletion is also uploaded and removed on every device
+      var p = db.profile, ac = db.account, sy = db.sync; db = empty(); db.profile = p; db.account = ac; db.sync = sy || db.sync; save();
+    },
     exportJSON: function () { return JSON.stringify(db, null, 1); },
     importJSON: function (t) {
       var d = JSON.parse(t);
