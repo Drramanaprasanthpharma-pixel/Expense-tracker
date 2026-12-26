@@ -8,10 +8,10 @@
   function phoneValid(v){var p=String(v||"").replace(/[\s().-]/g,"");return /^\+[1-9]\d{7,14}$/.test(p)?p:null;}
   function render(){
     if(L.step==="otp"){
-      shell('<h2>Check your email</h2><p class="mu">Enter the 6-digit code sent to <b>'+esc(L.email)+'</b>.</p><form id="lfotp" novalidate><label>Email verification code<input id="lc" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"></label><p class="err" id="lerr" hidden></p><button class="btn full">Verify email</button></form><p class="mu sub"><button class="linkbtn" id="lres" disabled></button> · <button class="linkbtn" data-act="lback">Back</button></p>');
+      shell('<h2>Check your email</h2><p class="mu">Enter the 6-digit code sent to <b>'+esc(L.email)+'</b>.</p><form id="lfotp" novalidate><label>Email verification code<input id="lc" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"></label><p class="err" id="lerr" hidden></p><button class="btn full">Verify email</button></form><p class="mu sub"><button class="linkbtn" id="lres" data-act="lresend" disabled></button> · <button class="linkbtn" data-act="lback">Back</button></p>');
       $("#lc").focus();tick();
     }else if(L.step==="signup"){
-      shell('<h2>Create your account</h2><p class="mu">All three details are required. We will verify your email with a one-time code.</p><form id="lfsignup" novalidate><label>Full name<input id="ln" maxlength="40" autocomplete="name" placeholder="Your full name" required></label><label>Phone number with country code<input id="lphone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required></label><label>Email address<input id="lemail" type="email" autocomplete="email" placeholder="you@example.com" required></label><p class="err" id="lerr" hidden></p><button class="btn full">Send email OTP</button></form><p class="mu">Already registered? <button class="linkbtn" data-act="llogin">Log in</button></p>');
+      shell('<h2>Create your account</h2><p class="mu">All three details are required. We will verify your email with a one-time code.</p><form id="lfsignup" novalidate><label>Full name<input id="ln" maxlength="40" autocomplete="name" placeholder="Your full name" value="'+esc(L.name)+'" required></label><label>Phone number with country code<input id="lphone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" value="'+esc(L.phone)+'" required></label><label>Email address<input id="lemail" type="email" autocomplete="email" placeholder="you@example.com" value="'+esc(L.email)+'" required></label><p class="err" id="lerr" hidden></p><button class="btn full">Send email OTP</button></form><p class="mu">Already registered? <button class="linkbtn" data-act="llogin">Log in</button></p>');
       $("#ln").focus();
     }else if(L.step==="login"){
       shell('<h2>Log in</h2><p class="mu">We will send a one-time code to your registered email address.</p><form id="lflogin" novalidate><label>Email address<input id="lemail" type="email" autocomplete="email" placeholder="you@example.com" required></label><p class="err" id="lerr" hidden></p><button class="btn full">Send email OTP</button></form><p class="mu">New here? <button class="linkbtn" data-act="lregister">Create an account</button></p>');
@@ -54,6 +54,10 @@
   A.act("lregister",function(){L.step="signup";render();});
   A.act("llogin",function(){L.step="login";render();});
   A.act("lback",function(){L.step=L.kind==="signup"?"signup":"login";L.busy=false;clearInterval(timer);render();});
-  A.act("lresend",function(){if(Date.now()<L.resendAt)return;L.step=L.kind==="signup"?"signup":"login";render();if(L.kind==="signup")sendSignup();else sendLogin();});
+  A.act("lresend",function(){
+    if(Date.now()<L.resendAt||L.busy)return;
+    L.busy=true;var req=L.kind==="signup"?Auth.sendSignupOtp(L.name,L.phone,L.email):Auth.sendLoginOtp(L.email);
+    req.then(function(){L.busy=false;L.step="otp";L.resendAt=Date.now()+60000;render();},function(e){show(Auth.explain(e));tick();});
+  });
   w.Login={render:render};
 })(window);
