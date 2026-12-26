@@ -1,6 +1,6 @@
--- Expense Tracker: phone login (accounts). Run AFTER setup.sql, once, in Supabase > SQL Editor.
--- Adds: profiles (name + verified phone), group memberships, and each person's private expenses.
--- All functions below need a logged-in user (phone OTP); the anon key alone cannot call them.
+-- Expense Tracker: email OTP accounts. Run AFTER setup.sql, once, in Supabase > SQL Editor.
+-- Registration requires full name, phone (stored as profile metadata), and verified email.
+-- All account functions require an authenticated email-OTP session.
 
 create table if not exists et_profiles (
   user_id    uuid primary key references auth.users(id) on delete cascade,
@@ -42,16 +42,18 @@ begin
   return jsonb_build_object('profile', case when p.user_id is null then null else jsonb_build_object('name', p.name, 'phone', p.phone) end, 'codes', c);
 end $$;
 
--- Save my name. The phone always comes from the verified login, never from the app.
-create or replace function et2_set_profile(p_name text) returns void
+-- Save profile details collected during email-OTP registration. Phone is profile data, not an auth factor.
+drop function if exists et2_set_profile(text, text);
+create or replace function et2_set_profile(p_name text, p_phone text) returns void
 language plpgsql security definer set search_path = public as $$
-declare v uuid := auth.uid(); ph text;
+declare v uuid := auth.uid();
 begin
   if v is null then raise exception 'not_signed_in'; end if;
   p_name := btrim(coalesce(p_name, ''));
+  p_phone := btrim(coalesce(p_phone, ''));
   if char_length(p_name) < 2 or char_length(p_name) > 40 then raise exception 'bad_name'; end if;
-  select '+' || regexp_replace(u.phone, '^\+', '') into ph from auth.users u where u.id = v;
-  insert into et_profiles (user_id, name, phone) values (v, p_name, coalesce(ph, ''))
+  if p_phone !~ '^\\+[1-9][0-9]{7,14}$' then raise exception 'bad_phone'; end if;
+  insert into et_profiles (user_id, name, phone) values (v, p_name, p_phone)
   on conflict (user_id) do update set name = excluded.name, phone = excluded.phone, updated_at = now();
 end $$;
 
