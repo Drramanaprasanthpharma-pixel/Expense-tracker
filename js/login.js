@@ -1,91 +1,123 @@
-/* Login: phone + secret code for normal use. One-time SMS verification is only used to set up a code. */
+/* Register / log in with an emailed one-time code. Registration needs full name, phone (with country code) and email;
+   the email is verified by the code. Login = email + code (no password). Old phone + secret-code accounts are upgraded once. */
 (function (w) {
-  var A = App, esc = A.esc, L = { step: "login", phone: "", busy: false, resendAt: 0 }, timer = null, $ = A.$;
+  var A = App, esc = A.esc, $ = A.$, timer = null;
+  var L = { mode: "login", step: "form", kind: "login", email: "", name: "", phone: "+91 ", reg: null, busy: false, resendAt: 0 };
+
   function shell(inner) { $("#app").classList.add("gate"); $("#nav").innerHTML = ""; A.view('<div class="welcome"><div class="logo">₹</div>' + inner + "</div>"); }
-  function show(msg) { var e = $("#lerr"); if (e) { e.textContent = msg; e.hidden = false; } L.busy = false; }
-  function busy(on, label) { var b = document.querySelector(".welcome .btn"); if (b) { b.disabled = on; b.textContent = on ? "Please wait…" : label; } }
+  function show(msg) { var e = $("#lerr"); if (e) { e.textContent = msg; e.hidden = false; } var i = $("#linfo"); if (i) i.hidden = true; L.busy = false; }
+  function info(msg) { var e = $("#linfo"); if (e) { e.textContent = msg; e.hidden = false; } var r = $("#lerr"); if (r) r.hidden = true; }
+  function busy(on, label) { L.busy = on; var b = document.querySelector(".welcome .btn"); if (b) { b.disabled = on; b.textContent = on ? "Please wait…" : label; } }
+  var val = function (id) { var e = $("#" + id); return e ? e.value : ""; };
+  var field = function (id, label, attrs, value) { return "<label>" + label + '<input id="' + id + '" ' + attrs + ' value="' + esc(value || "") + '"></label>'; };
+  var fName = function (v) { return field("ln", "Full name", 'maxlength="40" autocomplete="name" placeholder="e.g. Arun Kumar"', v); };
+  var fPhone = function (v) { return field("lph", "Phone number (with country code)", 'type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="+91 98765 43210"', v); };
+  var fEmail = function (v) { return field("le", "Email address", 'type="email" inputmode="email" maxlength="254" autocomplete="email" autocapitalize="none" placeholder="you@example.com"', v); };
+  var err = '<p class="err" id="lerr" hidden></p>';
+
   function render() {
-    var signed = Auth.signedIn();
-    if (signed && !Store.db.profile && L.step !== "setsecret" && L.step !== "name") L.step = "name";
-    if (L.step === "otp") {
-      shell('<h2>Verify your number once</h2><p class="mu">A one-time code was sent to <b>' + esc(A.fphone(L.phone)) + '</b>. This is only needed to create your secret code.</p><form id="lfotp" novalidate><label>SMS code<input id="lc" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"></label><p class="err" id="lerr" hidden></p><button class="btn full">Verify number</button></form><p class="mu sub"><button class="linkbtn" id="lres" disabled></button> · <button class="linkbtn" data-act="lchange">Change number</button></p>');
-      $("#lc").focus(); tick();
-    } else if (L.step === "setsecret") {
-      shell('<h2>Create your secret code</h2><p class="mu">Choose a private code with at least 8 characters. Supabase stores it as a secure password hash, never as plain text.</p><form id="lfsecret" novalidate><label>Your name<input id="ln" maxlength="40" autocomplete="name" placeholder="Your name"></label><label>Secret code<input id="ls1" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label><label>Confirm secret code<input id="ls2" type="password" minlength="8" autocomplete="new-password" placeholder="Enter it again"></label><p class="err" id="lerr" hidden></p><button class="btn full">Save secret code</button></form>');
+    var signed = Auth.signedIn(), u = Auth.user(), pr = Store.db.profile || {};
+    if (signed) { if (L.step !== "code") L.step = !u.email ? "addemail" : "profile"; } else if (L.step === "profile" || L.step === "addemail") L.step = "form";
+    clearInterval(timer);
+    if (L.step === "code") {
+      shell('<h2>Check your email</h2><p class="mu">We sent a one-time code to <b>' + esc(L.email) + '</b>. Enter it below to verify your email.</p><form id="lcode" novalidate><label>Verification code<input id="lcv" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="······"></label><p class="ok" id="linfo" hidden></p>' + err + '<button class="btn full">Verify</button></form><p class="mu sub"><button class="linkbtn" id="lres" data-act="lresend" disabled></button> · <button class="linkbtn" data-act="lchange">Change email</button></p>');
+      $("#lcv").focus(); tick();
+    } else if (L.step === "addemail") {
+      shell('<h2>Add your email</h2><p class="mu">Accounts now sign in with an emailed code. Add and verify your email to keep using your account. <b>Your data stays as it is.</b></p><form id="la" novalidate>' + fName(L.name || pr.name || u.name) + fPhone(L.phone.length > 5 ? L.phone : (pr.phone || u.phone || "+91 ")) + fEmail(L.email) + err + '<button class="btn full">Send verification code</button></form>');
+      $("#le").focus();
+    } else if (L.step === "profile") {
+      shell('<h2>Complete your profile</h2><p class="mu">Email verified ✓ <b>' + esc(u.email) + "</b><br>Name and phone number are required.</p>" + '<form id="lp" novalidate>' + fName(L.name || pr.name || u.name) + fPhone(L.phone.length > 5 ? L.phone : (pr.phone || u.phone || "+91 ")) + err + '<button class="btn full">Save and continue</button></form>');
       $("#ln").focus();
-    } else if (L.step === "name") {
-      shell('<h2>Complete your profile</h2><p class="mu">Enter the name to show on your account.</p><form id="lfname" novalidate><label>Your name<input id="ln" maxlength="40" autocomplete="name" placeholder="Your name"></label><p class="err" id="lerr" hidden></p><button class="btn full">Continue</button></form>');
+    } else if (L.mode === "register") {
+      shell('<h2>Create your account</h2><p class="mu">All three details are required. We email a code to verify your address.</p><form id="lr" novalidate>' + fName(L.name) + fPhone(L.phone) + fEmail(L.email) + err + '<button class="btn full">Send verification code</button></form><p class="mu sub">Already registered? <button class="linkbtn" data-act="lmode" data-m="login">Log in</button></p>');
       $("#ln").focus();
+    } else if (L.mode === "legacy") {
+      shell('<h2>Upgrade your account</h2><p class="mu">Sign in once with your phone number and secret code, then add your email. After that you only need an emailed code. Your data stays with your account.</p><form id="lg" novalidate>' + fPhone(L.phone) + field("lsec", "Secret code", 'type="password" autocomplete="current-password" placeholder="Your secret code"') + fEmail(L.email) + err + '<button class="btn full">Continue</button></form><p class="mu sub"><button class="linkbtn" data-act="lmode" data-m="login">Back to log in</button></p>');
+      $("#lph").focus();
     } else {
-      shell('<h2>Log in</h2><p class="mu">Use your registered mobile number and secret code. No SMS is needed for normal logins.</p><form id="lf" novalidate><label>Mobile number<input id="lp" type="tel" inputmode="tel" autocomplete="tel" maxlength="18" placeholder="98765 43210" value="' + esc(L.phone ? A.fphone(L.phone).replace("+91 ", "") : "") + '"></label><label>Secret code<input id="lpass" type="password" autocomplete="current-password" placeholder="Your secret code"></label><p class="err" id="lerr" hidden></p><button class="btn full">Log in</button></form><p class="mu">First time here, or changing from SMS login?</p><button class="ghost full" data-act="lsetup">Set up secret code (verify phone once)</button>');
-      $("#lp").focus();
+      shell('<h2>Log in</h2><p class="mu">Enter your email address. We will email you a one-time code. No password needed.</p><form id="lf" novalidate>' + fEmail(L.email) + err + '<button class="btn full">Send code</button></form><div class="tabs"><button class="ghost" data-act="lmode" data-m="register">Create a new account</button></div><p class="mu sub"><button class="linkbtn" data-act="lmode" data-m="legacy">I had an account with phone + secret code</button></p>');
+      $("#le").focus();
     }
   }
   function tick() {
-    clearInterval(timer);
     var upd = function () { var b = $("#lres"); if (!b) return clearInterval(timer); var s = Math.ceil((L.resendAt - Date.now()) / 1000); b.disabled = s > 0; b.textContent = s > 0 ? "Resend code in " + s + "s" : "Resend code"; };
     upd(); timer = setInterval(upd, 1000);
   }
-  function send(raw) {
-    if (L.busy) return; var r = A.checkPhone(raw); if (r.err) return show(r.err);
-    L.busy = true; busy(true);
-    Auth.sendOtp(r.phone).then(function () { L.busy = false; L.phone = r.phone; L.step = "otp"; L.resendAt = Date.now() + 30000; render(); }, function (e) { show(Auth.explain(e)); busy(false, "Send code"); });
+  function toCode(kind, email, reg) { L.kind = kind; L.email = email; L.reg = reg; L.step = "code"; L.busy = false; L.resendAt = Date.now() + 60000; render(); info("Code sent to " + email + ". It can take a minute. Check your spam folder too."); }
+  var email = function () { return val("le").trim().toLowerCase(); };
+  function checkAll(needName, needPhone, needEmail) {
+    var r = {}, n, p;
+    if (needName) { n = A.checkName(val("ln")); if (n.err) return n.err; r.name = n.name; }
+    if (needPhone) { p = A.checkIntlPhone(val("lph")); if (p.err) return p.err; r.phone = p.phone; }
+    if (needEmail) { r.email = email(); if (!Auth.validEmail(r.email)) return "Enter a valid email address."; }
+    return r;
   }
-  function verify() {
-    var v = ($("#lc").value || "").replace(/\D/g, ""); if (L.busy) return;
-    if (v.length !== 6) return show("Enter the 6-digit code.");
-    L.busy = true; busy(true);
-    Auth.verify(L.phone, v).then(function () { L.busy = false; L.step = "setsecret"; render(); }, function (e) { show(Auth.explain(e)); busy(false, "Verify number"); $("#lc").select(); });
+
+  function doLogin() {
+    var r = checkAll(false, false, true); if (typeof r === "string") return show(r); L.email = r.email; busy(true);
+    Auth.sendEmailCode(r.email, { create: false }).then(function () { toCode("login", r.email, null); }, function (e) { show(Auth.explain(e)); busy(false, "Send code"); });
   }
-  function finish(name) {
-    var u = Auth.user(), d = Store.db;
-    if (d.account && d.account.uid && d.account.uid !== u.id) { Store.reset(); d = Store.db; }
-    d.account = { uid: u.id }; Store.save(true);
-    Sync.account().then(function (me) {
-      var p = me && me.profile;
-      if (p && p.name) { d.profile = { name: p.name, phone: u.phone }; done(); return; }
-      var n = name || (d.profile && d.profile.name);
-      if (!n) { L.busy = false; L.step = "name"; render(); return; }
-      Sync.setName(n).then(function () { d.profile = { name: n, phone: u.phone }; done(); }, fail);
-    }, fail);
+  function doRegister() {
+    var r = checkAll(true, true, true); if (typeof r === "string") return show(r); L.name = r.name; L.phone = r.phone; L.email = r.email; busy(true);
+    Auth.sendEmailCode(r.email, { create: true, data: { full_name: r.name, name: r.name, display_name: r.name, phone: r.phone } }).then(function () { toCode("register", r.email, { name: r.name, phone: r.phone }); }, function (e) { show(Auth.explain(e)); busy(false, "Send verification code"); });
   }
-  function done() { L.busy = false; L.step = "login"; L.phone = ""; clearInterval(timer); Store.save(); A.render(); }
-  function fail(e) {
-    L.busy = false; var m = String(e && e.message || "");
-    if (/could not find the function|et2_/i.test(m)) m = "The server login setup is incomplete. Please contact the app administrator.";
-    L.step = "login"; Auth.logout(); render(); show(m || "Could not finish login. Please try again.");
+  function doAddEmail() {
+    var r = checkAll(true, true, true); if (typeof r === "string") return show(r); L.name = r.name; L.phone = r.phone; L.email = r.email; busy(true);
+    Auth.addEmail(r.email).then(function () { toCode("addemail", r.email, { name: r.name, phone: r.phone }); }, function (e) { show(Auth.explain(e)); busy(false, "Send verification code"); });
   }
-  function login() {
-    if (L.busy) return; var r = A.checkPhone($("#lp").value), p = $("#lpass").value || "";
-    if (r.err) return show(r.err); if (!p) return show("Enter your secret code.");
-    L.busy = true; busy(true);
-    Auth.signInWithSecret(r.phone, p).then(function () { L.phone = r.phone; finish(); }, function (e) {
+  function doLegacy() {
+    var r = checkAll(false, true, true); if (typeof r === "string") return show(r); var sec = val("lsec"); if (!sec) return show("Enter your secret code.");
+    L.phone = r.phone; L.email = r.email; busy(true);
+    Auth.signInWithSecret(r.phone, sec).then(function () {
+      return Sync.account().then(function (me) { if (me && me.profile) L.name = me.profile.name; }, function () { }).then(function () { return Auth.addEmail(r.email); });
+    }).then(function () { toCode("addemail", r.email, { name: L.name, phone: r.phone }); }, function (e) {
       var m = Auth.explain(e);
-      if (/invalid login credentials|invalid_credentials/i.test(String(e && (e.message + " " + e.code)))) m = "Phone number or secret code is incorrect. If you have not created a secret code yet, choose Set up secret code.";
-      show(m); busy(false, "Log in");
+      if (Auth.signedIn()) { L.step = "addemail"; render(); show(m); } else { show(m); busy(false, "Continue"); }
     });
   }
-  function saveSecret() {
-    var n = ($("#ln").value || "").trim(), a = $("#ls1").value || "", b = $("#ls2").value || "";
-    if (L.busy) return; if (n.length < 2) return show("Enter your name.");
-    if (a.length < 8) return show("Use at least 8 characters for your secret code.");
-    if (a !== b) return show("The secret codes do not match.");
+  function verify() {
+    var code = val("lcv").replace(/\D/g, ""); if (L.busy) return;
+    if (code.length < 6 || code.length > 10) return show("Enter the code from the email (6 to 10 digits).");
     L.busy = true; busy(true);
-    Auth.setSecret(a).then(function () { finish(n); }, function (e) { show(Auth.explain(e)); busy(false, "Save secret code"); });
+    (L.kind === "addemail" ? Auth.verifyEmailChange(L.email, code) : Auth.verifyEmail(L.email, code)).then(finish, function (e) { show(Auth.explain(e)); busy(false, "Verify"); var c = $("#lcv"); if (c) c.select(); });
   }
-  function saveName() {
-    var n = ($("#ln").value || "").trim(); if (L.busy) return; if (n.length < 2) return show("Enter your name.");
-    L.busy = true; busy(true);
-    Sync.setName(n).then(function () { Store.db.profile = { name: n, phone: Auth.user().phone }; done(); }, function (e) { show(Auth.explain(e)); busy(false, "Continue"); });
+  function done(msg) { L.mode = "login"; L.step = "form"; L.kind = "login"; L.reg = null; L.email = ""; L.busy = false; clearInterval(timer); Store.save(); A.render(); A.toast(msg); }
+  function fail(e) {
+    var m = String(e && e.message || "");
+    if (/could not find the function|et2_|schema cache/i.test(m)) m = "The server login setup is incomplete. Run supabase/setup-email-login.sql in Supabase.";
+    L.busy = false; L.step = "form"; Auth.logout(); render(); show(m || "Could not finish. Please try again.");
   }
+  function save(name, phone) {   // the email always comes from the verified login
+    var u = Auth.user(), d = Store.db;
+    Sync.setProfile(name, phone).then(function () { d.profile = { name: name, phone: phone, email: u.email }; done("✓ Email verified. Welcome, " + name.split(" ")[0] + "!"); },
+      function (e) { if (/bad_phone|bad_name/.test(String(e && e.message))) { L.name = name; L.phone = phone; L.step = "profile"; render(); show("Please check your name and phone number (with country code)."); } else fail(e); });
+  }
+  function finish() {   // verified: attach this device to the account without touching any data
+    var u = Auth.user(), d = Store.db;
+    if (d.account && d.account.uid && d.account.uid !== u.id) d.sync = { snap: {}, seq: {} };   // another account was here: keep the data and upload it to this one
+    d.account = { uid: u.id }; Store.save(true);
+    Sync.account().then(function (me) {
+      var p = me && me.profile, reg = L.reg || {}, local = d.profile || {}, existing = L.kind === "register" && p && p.name && p.phone;
+      var name = existing ? p.name : reg.name || (p && p.name) || local.name || u.name || "", phone = existing ? p.phone : reg.phone || (p && p.phone) || local.phone || u.phone || "";
+      L.name = name; L.phone = phone || "+91 ";
+      if (A.checkName(name).name && A.checkIntlPhone(phone).phone) return save(A.checkName(name).name, A.checkIntlPhone(phone).phone);
+      L.busy = false; L.step = "profile"; render();   // ask only for what is missing
+    }, fail);
+  }
+  function saveProfile() {
+    var r = checkAll(true, true, false); if (typeof r === "string") return show(r); busy(true); save(r.name, r.phone);
+  }
+
   document.addEventListener("submit", function (e) {
-    var id = e.target.id; if (!["lf","lfotp","lfsecret","lfname"].includes(id)) return; e.preventDefault();
-    if (id === "lf") login(); else if (id === "lfotp") verify(); else if (id === "lfsecret") saveSecret(); else saveName();
+    var id = e.target.id; if (["lf", "lr", "lg", "la", "lp", "lcode"].indexOf(id) < 0) return; e.preventDefault(); if (L.busy) return;
+    ({ lf: doLogin, lr: doRegister, lg: doLegacy, la: doAddEmail, lp: saveProfile, lcode: verify })[id]();
   });
-  document.addEventListener("input", function (e) { if (e.target.id !== "lc") return; e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); if (e.target.value.length === 6) verify(); });
-  A.act("lsetup", function () { var raw = $("#lp") ? $("#lp").value : ""; L.step = "setup-phone"; shell('<h2>Set up secret code</h2><p class="mu">Verify that you own the mobile number. This is a one-time step.</p><form id="lfsetup" novalidate><label>Mobile number<input id="lsetupphone" type="tel" inputmode="tel" autocomplete="tel" maxlength="18" value="' + esc(raw) + '" placeholder="98765 43210"></label><p class="err" id="lerr" hidden></p><button class="btn full">Send one-time code</button></form>'); $("#lsetupphone").focus(); });
-  document.addEventListener("submit", function (e) { if (e.target.id === "lfsetup") { e.preventDefault(); send($("#lsetupphone").value); } });
-  A.act("lresend", function () { if (Date.now() >= L.resendAt) send(L.phone); });
-  A.act("lchange", function () { L.step = "login"; L.busy = false; clearInterval(timer); render(); });
+  A.act("lmode", function (el) { L.mode = el.dataset.m; L.step = "form"; L.busy = false; render(); });
+  A.act("lchange", function () { L.step = "form"; L.busy = false; if (Auth.signedIn()) L.step = "addemail"; render(); });
+  A.act("lresend", function () {
+    if (Date.now() < L.resendAt || L.busy) return; L.busy = true;
+    var p = L.kind === "addemail" ? Auth.addEmail(L.email) : Auth.sendEmailCode(L.email, L.kind === "register" ? { create: true, data: { full_name: L.reg.name, name: L.reg.name, display_name: L.reg.name, phone: L.reg.phone } } : { create: false });
+    p.then(function () { L.busy = false; L.resendAt = Date.now() + 60000; tick(); info("A new code was sent to " + L.email + "."); }, function (e) { show(Auth.explain(e)); });
+  });
   w.Login = { render: render };
 })(window);

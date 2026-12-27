@@ -8,26 +8,31 @@ Open `index.html` in a browser. Or serve the folder: `python3 -m http.server 800
 ## Features
 - **Friendly Home:** a greeting, a first-run guide when empty, a mode-aware summary (Personal: spending, income, charts; Groups: your balance and each group at a glance), and a floating "Add" button on every page.
 - **WhatsApp report:** Reports has "WhatsApp to my number" and "Share on WhatsApp" buttons. They open WhatsApp with the month report already typed (personal totals, group balances, who pays whom); you tap Send. Nothing is sent automatically.
-- **Welcome screen:** on first launch the app asks for your name and mobile number before opening. They are saved only on the device (never uploaded) and can be edited in Settings.
+- **Registration:** full name, phone (with country code) and email are mandatory; the email is verified by a one-time code. Profile details can be edited in Settings.
 - **Individual mode:** add, edit and delete expenses and income (type, title, amount, category, date, payment method, notes), with Today’s expenses, Today’s income, Month expenses and Month balance, search, filter by category, month and day, monthly and category summaries.
 - **Group mode:** create groups, add, rename and remove members, equal or custom splits, who paid, balances, settlement suggestions (fewest payments), mark settlements paid, monthly group reports.
 - **Dashboard and reports:** totals, this month, recent transactions, category donut chart, last 6 months.
 - **Settings:** export and import a JSON backup, clear all data (with confirmation).
 
-## Accounts: phone number + secret code
-Each account is identified by its verified phone number. On normal logins, enter the phone number and your secret code; no SMS is sent. Your name is saved in the account profile. Supabase Auth stores the secret code as a salted password hash, not as readable text.
+## Accounts: register and log in with an emailed code
+Everyone registers with **full name, phone number (with country code) and email address**, all mandatory. The email is verified with a one-time code. Logging in later is just **email + emailed code**: no password and no SMS. The phone number is a profile detail only.
 
-**Set up (once per existing account)**
-1. Sign in using **Set up secret code**.
-2. Verify that you own the registered phone number with one SMS code. This one-time verification is needed to protect existing accounts and their expense records.
-3. Enter your name and create a secret code of at least 8 characters.
-4. On future devices, use the same phone number and secret code. SMS is not needed for routine sign-in.
+**Set up Supabase (once)**
+1. SQL Editor: run `supabase/setup.sql`, `supabase/setup-login.sql`, then `supabase/setup-email-login.sql` (safe to re-run; it deletes nothing).
+2. Authentication, Emails, Templates: make sure the **Magic Link**, **Confirm signup** and **Change Email Address** templates show the code. Keep the existing link and just add a line such as `Your code: {{ .Token }}`. Keeping the link means other apps that use the same Supabase project keep working.
+3. Authentication, Emails, SMTP Settings: connect your own email service (for example Resend or Brevo). Supabase's built-in mailer only emails your own team members and allows a couple of emails per hour.
+4. Optional: turn the Phone provider off again; it is not used.
+5. `js/config.js` needs the project URL and the publishable key; `login: true` makes accounts mandatory.
 
-**Important**
-- The one-time setup verification requires a working Supabase Phone OTP provider or a configured Supabase test number. This does not require Twilio specifically; use any supported provider already configured for the project.
-- Do not use your name, date of birth, or an easy PIN as your secret code. Keep it private.
-- Existing account IDs, personal expenses, profiles and group memberships are retained; the change adds password authentication to the same phone-authenticated Supabase user.
-- The app still supports local-only use only if account login is disabled in configuration. In the deployed configuration, account login is required.
+**Existing data and accounts**
+- Expenses stored on a device are kept. On first login they are uploaded to the account that logs in.
+- Accounts made with the earlier phone + secret-code login are upgraded, not duplicated: on the login screen choose "I had an account with phone + secret code", sign in once, then add and verify an email. The account id stays the same, so its expenses, profile and group memberships stay linked.
+- The same email always opens the same account. Registering with an email that already exists just logs in and keeps the saved profile.
+
+**How it behaves**
+- Personal income and expenses are private to the account. Groups are shared with people who join using the invite code.
+- **Log out** (Settings) removes the data from that device only; it stays in the account.
+- A new code can be requested after 60 seconds; codes expire after about an hour (Supabase default).
 
 ## Multi-device sync (groups)
 Groups sync across phones and browsers using their **invite code** (8 letters and numbers). It is optional: without a Supabase config the app stays fully local.

@@ -51,6 +51,14 @@
     view('<div class="welcome"><div class="logo">₹</div><h2>Welcome</h2><p class="mu">Tell us who you are to get started.</p><form id="pf" novalidate><label>Your name<input id="pn" maxlength="40" autocomplete="name" placeholder="e.g. Arun Kumar"></label><label>Mobile number<input id="pp" type="tel" inputmode="tel" maxlength="18" autocomplete="tel" placeholder="98765 43210"></label><p class="err" id="perr" hidden></p><button class="btn full">Continue</button></form><p class="mu">Saved only on this device. It is not uploaded or shared.</p></div>');
     $("#pn").focus();
   }
+  // Phone WITH country code, e.g. +91 98765 43210. Indian numbers must be 10 digits starting 6-9; others 7-15 digits.
+  function checkIntlPhone(raw) {
+    var p = String(raw || "").replace(/[\s\-().]/g, ""); if (/^00/.test(p)) p = "+" + p.slice(2);
+    if (!/^\+/.test(p)) return { err: "Start with the country code, for example +91 98765 43210." };
+    if (/^\+91/.test(p)) return /^\+91[6-9]\d{9}$/.test(p) ? { phone: p } : { err: "Indian numbers need 10 digits after +91, starting with 6, 7, 8 or 9." };
+    return /^\+[1-9]\d{6,14}$/.test(p) ? { phone: p } : { err: "Enter a valid phone number with country code." };
+  }
+  var checkName = function (n) { n = String(n || "").trim().replace(/\s+/g, " "); return n.length >= 2 && n.length <= 40 && /[A-Za-z\u00C0-\uFFFF]/.test(n) ? { name: n } : { err: "Enter your full name (2 to 40 characters)." }; };
   var checkPhone = function (phone) { var r = checkProfile("xx", phone); return r.err ? { err: r.err } : { phone: r.phone }; };
   function view(html) { $("#view").innerHTML = html; }
   acts.psave = function () {
@@ -61,10 +69,11 @@
   document.addEventListener("submit", function (e) { if (e.target.id === "pf") { e.preventDefault(); acts.psave(); } });
   acts.pedit = function () {
     var p = Store.db.profile;
-    if (w.Auth && Auth.signedIn()) {   // phone is the verified login, only the name can change
-      return modal("Edit name", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label>', function (fd) {
-        var n = fd.get("n").trim(); if (n.length < 2) return "Enter your name.";
-        Store.db.profile = { name: n, phone: p.phone }; commit("Name updated"); Sync.setName(n).then(null, function () { });
+    if (w.Auth && Auth.signedIn()) {   // account: the email is the verified login; name and phone can be corrected
+      return modal("Edit profile", '<label>Full name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Phone number (with country code)<input name="p" type="tel" inputmode="tel" maxlength="20" value="' + esc(fphone(p.phone)) + '"></label><p class="mu">Email (verified): <b>' + esc(p.email || Auth.user().email) + '</b></p>', function (fd) {
+        var n = checkName(fd.get("n")), ph = checkIntlPhone(fd.get("p")); if (n.err) return n.err; if (ph.err) return ph.err;
+        Sync.setProfile(n.name, ph.phone).then(function () { Store.db.profile = { name: n.name, phone: ph.phone, email: p.email || Auth.user().email }; commit("Profile updated"); }, function (e) { toast(e.message === "bad_phone" ? "Enter a valid phone number with country code." : e.message, true); });
+        return "Saving…";
       });
     }
     modal("Edit profile", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Mobile number<input name="p" type="tel" inputmode="tel" maxlength="18" value="' + esc(fphone(p.phone)) + '"></label>', function (fd) {
@@ -74,7 +83,7 @@
   };
   function render(keep) {
     var db = Store.db, nav = NAV[db.mode];
-    if (w.Auth && Auth.required()) { if (!Auth.signedIn() || !db.profile) return w.Login.render(); }   // phone login on: must be signed in
+    if (w.Auth && Auth.required()) { if (!Auth.signedIn() || !Auth.user().email || !db.profile || !db.profile.email) return w.Login.render(); }   // accounts on: registered, email-verified and profile complete
     else if (!db.profile) return gate();
     $("#app").classList.remove("gate");
     if (S.page !== "set" && S.page !== "data" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
@@ -101,7 +110,7 @@
   document.addEventListener("click", function (e) { var t = e.target.closest("[data-act]"); if (t && acts[t.dataset.act]) acts[t.dataset.act](t, e); });
   document.addEventListener("input", function (e) { var t = e.target.closest("[data-in]"); if (t && acts[t.dataset.in]) acts[t.dataset.in](t, e); });
   w.App = {
-    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, fphone: fphone, checkPhone: checkPhone, view: view, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
+    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, fphone: fphone, checkPhone: checkPhone, checkIntlPhone: checkIntlPhone, checkName: checkName, view: view, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
     page: function (n, fn) { pages[n] = fn; }, act: function (n, fn) { acts[n] = fn; },
     view: function (html) { $("#view").innerHTML = html; },
     start: function () {
