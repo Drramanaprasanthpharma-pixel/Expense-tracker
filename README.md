@@ -10,7 +10,7 @@ Everyone registers with **full name, phone number (with country code) and email 
 2. Authentication, Emails, Templates: make sure **Magic Link**, **Confirm signup** and **Change Email Address** show the code. Keep the existing link and add a line such as `Your code: {{ .Token }}`, so other apps in the same Supabase project keep working.
 3. Authentication, Emails, SMTP Settings: connect your own email service (for example Resend or Brevo). Supabase's built-in mailer only emails your own team members and allows a couple of emails per hour.
 4. Turn the Phone provider off; it is not used.
-5. `js/config.js` holds the project URL and publishable key. `login: true` makes accounts mandatory; `login: false` returns to the local-only profile.
+5. `js/config.js` holds the project URL and publishable key. `login: true` makes accounts mandatory; `login: false` keeps the app local-only; cloud sync requires login.
 
 **Existing data and accounts**
 - Expenses stored on a device are kept. On first login they are uploaded to the account that logs in.
@@ -25,7 +25,7 @@ Everyone registers with **full name, phone number (with country code) and email 
 ## App features
 - Personal income and expense tracking, summaries, charts and reports.
 - Group expenses, equal/custom splits, balances and settlement suggestions.
-- Optional group sharing through Supabase invite codes.
+- Optional group sharing through Supabase invite codes (signed-in accounts only).
 - WhatsApp report sharing and JSON backup/restore.
 
 ## Run locally
