@@ -20,7 +20,7 @@
     if (signed) { if (L.step !== "code") L.step = !u.email ? "addemail" : "profile"; } else if (L.step === "profile" || L.step === "addemail") L.step = "form";
     clearInterval(timer);
     if (L.step === "code") {
-      shell('<h2>Check your email</h2><p class="mu">We sent a one-time code to <b>' + esc(L.email) + '</b>. Enter it below to verify your email.</p><form id="lcode" novalidate><label>Verification code<input id="lcv" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="······"></label><p class="ok" id="linfo" hidden></p>' + err + '<button class="btn full">Verify</button></form><p class="mu sub"><button class="linkbtn" id="lres" data-act="lresend" disabled></button> · <button class="linkbtn" data-act="lchange">Change email</button></p>');
+      shell('<h2>Check your email</h2><p class="mu">We sent a one-time code to <b>' + esc(L.email) + '</b>. Enter it below to verify your email.</p><form id="lcode" novalidate><label>Verification code<input id="lcv" class="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="······"></label><p class="ok" id="linfo" hidden></p>' + err + '<button class="btn full">Verify</button></form><details class="help"><summary>Did not get the code?</summary><ul><li>Look in your spam or promotions folder.</li><li>Wait a minute, then tap Resend (a new code can be requested once a minute).</li><li>Check the email address above. Tap Change email if it is wrong.</li><li>If the email has a link but no code, the app owner needs to add the code to the email template in Supabase.</li></ul></details><p class="mu sub"><button class="linkbtn" id="lres" data-act="lresend" disabled></button> · <button class="linkbtn" data-act="lchange">Change email</button></p>');
       $("#lcv").focus(); tick();
     } else if (L.step === "addemail") {
       shell('<h2>Add your email</h2><p class="mu">Accounts now sign in with an emailed code. Add and verify your email to keep using your account. <b>Your data stays as it is.</b></p><form id="la" novalidate>' + fName(L.name || pr.name || u.name) + fPhone(L.phone.length > 5 ? L.phone : (pr.phone || u.phone || "+91 ")) + fEmail(L.email) + err + '<button class="btn full">Send verification code</button></form>');
@@ -84,7 +84,8 @@
   function done(msg) { L.mode = "login"; L.step = "form"; L.kind = "login"; L.reg = null; L.email = ""; L.busy = false; clearInterval(timer); Store.save(); A.render(); A.toast(msg); }
   function fail(e) {
     var m = String(e && e.message || "");
-    if (/could not find the function|et2_|schema cache/i.test(m)) m = "The server login setup is incomplete. Run supabase/setup-email-login.sql in Supabase.";
+    if (/phone_not_verified/i.test(m)) m = "Your email is verified, but the server still has the old phone-verification rule. Run supabase/setup-email-login.sql in Supabase, then log in again.";
+    else if (/could not find the function|et2_|schema cache/i.test(m)) m = "The server login setup is incomplete. Run supabase/setup-email-login.sql in Supabase.";
     L.busy = false; L.step = "form"; Auth.logout(); render(); show(m || "Could not finish. Please try again.");
   }
   function save(name, phone) {   // the email always comes from the verified login

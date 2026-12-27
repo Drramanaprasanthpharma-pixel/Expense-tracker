@@ -52,3 +52,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;t
 @media (min-width:860px){#fab{bottom:28px;right:32px}}
 .welcome .otp{text-align:center;font-size:28px;letter-spacing:10px;font-weight:700}.welcome .linkbtn{background:none;border:0;color:var(--ac);font:inherit;font-size:14px;cursor:pointer;padding:0}.welcome .linkbtn:disabled{color:var(--mu);cursor:default}.welcome .sub{margin-top:10px}
 .welcome .ok{color:#34d399;margin:0 0 10px}.welcome .tabs{display:flex;gap:8px;margin:14px 0 4px}.welcome .tabs button{flex:1}.welcome .sub{text-align:center}
+.welcome details.help{margin:14px 0 0;text-align:left;color:var(--mu);font-size:14px}.welcome details.help summary{cursor:pointer;color:var(--ac)}.welcome details.help ul{margin:8px 0 0;padding-left:20px}
