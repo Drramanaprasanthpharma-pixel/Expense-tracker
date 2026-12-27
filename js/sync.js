@@ -163,6 +163,9 @@
       busy = true; setStatus("syncing");
       var m = meta(), codes = {}, changed = false, err = null, steps = [];
       var step = function (fn) { steps.push(function () { return fn().then(function (ch) { if (ch) changed = true; }, function (e) { err = e; }); }); };
+      if (authed() && env.store.db.profile && env.store.db.profile.unsynced) {
+        steps.push(function () { var p = env.store.db.profile; return rpc("et2_set_profile", { p_name: p.name, p_phone: p.phone }).then(function () { delete p.unsynced; }, function () { }); });
+      }
       if (authed()) { step(restore); step(function () { var sc = meScope(); return pushScope(sc).then(function () { return pullScope(sc); }); }); }
       env.store.db.groups.forEach(function (g) { if (g.sync) codes[g.code] = 1; });
       groupCodes(m).forEach(function (c) { codes[c] = 1; });

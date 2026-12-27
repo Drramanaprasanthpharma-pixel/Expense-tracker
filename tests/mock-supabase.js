@@ -49,6 +49,7 @@ module.exports = function mockSupabase(opts) {
       const member = (c) => members.has(uid + "|" + c), u = users.get(uid);
       if (fn === "et2_me") { const p = profiles.get(uid); return res(200, { email: u.email || null, codes: [...members].filter((k) => k.startsWith(uid + "|")).map((k) => k.split("|")[1]), profile: p ? { name: p.name, phone: p.phone, email: u.email || null } : null }); }
       if (fn === "et2_set_profile") {
+        if (opts.profileError) return err(opts.profileError);
         const nm = String(b.p_name || "").trim(); if (nm.length < 2 || nm.length > 40) return err("bad_name");
         const ph = b.p_phone != null ? String(b.p_phone).trim() : (u.phone ? "+" + u.phone.replace(/\D/g, "") : null); if (!ph || !/^\+[1-9][0-9]{6,14}$/.test(ph)) return err("bad_phone");
         profiles.set(uid, { name: nm, phone: ph, email: u.email }); return res(200);

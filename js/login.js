@@ -91,7 +91,12 @@
   function save(name, phone) {   // the email always comes from the verified login
     var u = Auth.user(), d = Store.db;
     Sync.setProfile(name, phone).then(function () { d.profile = { name: name, phone: phone, email: u.email }; done("✓ Email verified. Welcome, " + name.split(" ")[0] + "!"); },
-      function (e) { if (/bad_phone|bad_name/.test(String(e && e.message))) { L.name = name; L.phone = phone; L.step = "profile"; render(); show("Please check your name and phone number (with country code)."); } else fail(e); });
+      function (e) {
+        var m = String(e && e.message);
+        if (/bad_phone|bad_name/.test(m)) { L.name = name; L.phone = phone; L.step = "profile"; render(); show("Please check your name and phone number (with country code)."); }
+        else if (/not signed in|signed out/i.test(m)) fail(e);
+        else { d.profile = { name: name, phone: phone, email: u.email, unsynced: true }; done("✓ Email verified. Welcome, " + name.split(" ")[0] + "! Your profile could not be saved on the server yet; it will be saved automatically once the database is updated."); }   // never lock the person out because of a server-side profile problem
+      });
   }
   function finish() {   // verified: attach this device to the account without touching any data
     var u = Auth.user(), d = Store.db;

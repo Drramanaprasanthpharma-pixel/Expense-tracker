@@ -97,3 +97,14 @@ const post = (srv, fn, tok, body) => srv.fetch(cfg.url + "/rest/v1/rpc/" + fn, {
   const a3 = await device(srv, ALICE); await a3.sync.run(); assert.equal(a3.store.db.expenses.length, 2); assert.equal(a3.store.db.groups.length, 1);
   console.log("account sync: all tests passed");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// A server that still has the old phone-verification rule must not lock anyone out; the profile is saved later automatically.
+(async () => {
+  const o = { profileError: "phone_not_verified" }, srv = mock(o), cfg = { url: "https://x.supabase.co", key: "sb_publishable_x" };
+  const store = { db: { expenses: [{ id: "k1", title: "Kept", amount: 5, category: "Food", date: "2026-12-01", type: "expense" }], groups: [], gexp: [], sets: [], sync: { snap: {}, seq: {} }, profile: { name: "Pat", phone: "+919876543210", email: "pat@example.com", unsynced: true } }, save() {}, code: () => "ABCD2345" };
+  const auth = createAuth({ cfg, fetch: srv.fetch, storage: mem(), now: Date.now }); await auth.sendEmailCode("pat@example.com", { create: true }); await auth.verifyEmail("pat@example.com", "123456");
+  const sync = createSync({ store, auth, cfg, fetch: srv.fetch });
+  await sync.run(); assert.equal(sync.status().state, "ok"); assert.equal(store.db.profile.unsynced, true); assert.equal([...srv.personal.values()].length, 1);   // data syncs, profile still pending
+  o.profileError = null; await sync.run(); assert.equal(store.db.profile.unsynced, undefined); assert.equal((await sync.account()).profile.name, "Pat");
+  console.log("pending-profile retry: passed");
+})().catch((e) => { console.error(e); process.exit(1); });
