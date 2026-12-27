@@ -54,7 +54,7 @@ begin
     where r.code = p_code and r.seq > p_since order by r.seq limit 1000;
 end $$;
 
-revoke all on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from public;
-grant execute on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) to anon, authenticated;
+revoke all on function et_create(text, jsonb), et_push(text, jsonb), et_pull(text, bigint) from public, anon, authenticated;
+-- Anonymous invite-code RPC access is intentionally disabled; authenticated sync is provided by et2_*.
 
 notify pgrst, 'reload schema';
