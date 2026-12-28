@@ -22,7 +22,7 @@
   async function load() {
     var r = await Promise.all([
       all("ga_profiles", "*", ["id"]), all("ga_groups", "*", ["id"]), all("ga_group_members", "*", ["group_id", "user_id"]),
-      all("ga_group_invitations", "*", ["id"]), all("ga_group_expenses", "*, ga_expense_splits(user_id,share)", ["id"]), all("ga_settlements", "*", ["id"])]);
+      all("ga_group_invitations", "*", ["id"]), all("ga_group_expenses", "*, expense_splits:ga_expense_splits(user_id,share)", ["id"]), all("ga_settlements", "*", ["id"])]);
     var names = {}; r[0].forEach(function (p) { names[p.id] = p; });
     D = { names: names, invites: r[3].filter(function (i) { return i.status === "pending"; }), groups: r[1].map(function (g) {
       var m = r[2].filter(function (x) { return x.group_id === g.id; });
