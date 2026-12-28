@@ -1,121 +1,214 @@
-/* Core: helpers, modal/toast UI, navigation and rendering. Feature files register pages and actions. */
-(function (w) {
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
-  var inr = function (n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
-  var today = function () { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-  var fdate = function (d) { return d.split("-").reverse().join("-"); };
-  var pages = {}, acts = {}, S = { page: "dash", gid: null, q: "", fc: "", fm: "", fd: "", gm: today().slice(0, 7) };
-  var NAV = {
-    individual: [["dash", "🏠", "Home"], ["ind", "💸", "Expenses"], ["rep", "📊", "Reports"]],
-    group: [["dash", "🏠", "Home"], ["groups", "👥", "Groups"], ["gexp", "🧾", "Expenses"], ["sett", "🤝", "Settle"], ["rep", "📊", "Reports"]]
-  };
-  var tt;
-  function toast(msg, bad) {
-    var t = $("#toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : "");
-    clearTimeout(tt); tt = setTimeout(function () { t.className = ""; }, 2200);
+(function () {
+  var sb = supabase.createClient(ET_CONFIG.url, ET_CONFIG.key);
+  var me = null, D = null, recovering = /type=recovery/.test(location.hash), authMode = "login", seq = 0;
+  var $ = function (s) { return document.querySelector(s); };
+  var view = $("#view");
+  var CATS = ["Food", "Groceries", "Rent", "Utilities", "Travel", "Entertainment", "Shopping", "Other"];
+  var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); };
+  var money = function (p) { return "₹" + (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 }); };
+  var P = Settle.toP;
+  function toast(msg, bad) { var t = $("#toast"); t.textContent = msg; t.className = "show" + (bad ? " bad" : ""); setTimeout(function () { t.className = ""; }, 3500); }
+  function ok(r) { if (r.error) throw r.error; return r.data; }
+  // Supabase returns at most 1000 rows per request, so page through: balances need every row.
+  async function all(table, cols, order) {
+    var out = [], from = 0, rows;
+    do {
+      var q = sb.from(table).select(cols);
+      order.forEach(function (k) { q = q.order(k); });
+      rows = ok(await q.range(from, from + 999)); out = out.concat(rows); from += 1000;
+    } while (rows.length === 1000);
+    return out;
   }
-  function close() { var o = $("#ov"); if (o) o.remove(); }
-  // body: form HTML. onOk(FormData) returns an error string to keep the dialog open, otherwise it closes.
-  function modal(title, body, onOk, label) {
-    close();
-    var m = document.createElement("div"); m.className = "ov"; m.id = "ov";
-    m.innerHTML = '<div class="mod" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><form id="mf" novalidate>' + body + '<p class="err" id="merr" hidden></p><div class="row"><button type="button" class="ghost" data-close>Cancel</button><button class="btn">' + esc(label || "Save") + "</button></div></form></div>";
-    document.body.appendChild(m);
-    $("#mf").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var r = onOk(new FormData(e.target));
-      if (typeof r === "string") { var x = $("#merr"); x.textContent = r; x.hidden = false; } else close();
+  async function load() {
+    var r = await Promise.all([
+      all("ga_profiles", "*", ["id"]), all("ga_groups", "*", ["id"]), all("ga_group_members", "*", ["group_id", "user_id"]),
+      all("ga_group_invitations", "*", ["id"]), all("ga_group_expenses", "*, ga_expense_splits(user_id,share)", ["id"]), all("ga_settlements", "*", ["id"])]);
+    var names = {}; r[0].forEach(function (p) { names[p.id] = p; });
+    D = { names: names, invites: r[3].filter(function (i) { return i.status === "pending"; }), groups: r[1].map(function (g) {
+      var m = r[2].filter(function (x) { return x.group_id === g.id; });
+      g.members = m.filter(function (x) { return x.active; });
+      g.exps = r[4].filter(function (e) { return e.group_id === g.id; }).sort(function (a, b) { return b.spent_on.localeCompare(a.spent_on); });
+      g.sets = r[5].filter(function (s) { return s.group_id === g.id; }).sort(function (a, b) { return b.settled_on.localeCompare(a.settled_on); });
+      g.bal = Settle.balances(m.map(function (x) { return x.user_id; }),
+        g.exps.map(function (e) { var split = {}; e.expense_splits.forEach(function (s) { split[s.user_id] = s.share; }); return { paidBy: e.paid_by, amount: e.amount, date: e.spent_on, split: split }; }),
+        g.sets.map(function (s) { return { from: s.from_user, to: s.to_user, amount: s.amount, date: s.settled_on }; }));
+      g.pay = Settle.suggest(g.bal);
+      return g;
+    }).filter(function (g) { return g.members.some(function (x) { return x.user_id === me.id; }); }) };
+  }
+  var name = function (id) { return esc(id === me.id ? "You" : (D.names[id] || {}).full_name || "Former member"); };
+  var field = function (label, n, type, val, extra) { return "<label>" + label + "<input name='" + n + "' type='" + type + "' value='" + esc(val) + "' " + (extra == null ? "required" : extra) + "></label>"; };
+  var options = function (list, sel) { return list.map(function (o) { return "<option value='" + esc(o[0]) + "'" + (o[0] === sel ? " selected" : "") + ">" + o[1] + "</option>"; }).join(""); };
+  var card = function (h) { return "<div class='card'>" + h + "</div>"; };
+  var list = function (rows, empty) { return rows.length ? rows.join("") : "<div class='empty'>" + empty + "</div>"; };
+  var row = function (l, r) { return card("<div class='tx'><div>" + l + "</div><div class='amt'>" + r + "</div></div>"); };
+  var btn = function (act, id, text, cls) { return "<button class='" + (cls || "ghost") + "' data-act='" + act + "' data-id='" + esc(id) + "'>" + text + "</button>"; };
+  var expRow = function (g, e, edit) {
+    var can = edit && (e.created_by === me.id || g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; }));
+    return row("<b>" + esc(e.description) + "</b><div class='mu'>" + esc(e.category) + ", " + esc(e.spent_on) + ". Paid by " + name(e.paid_by) + (edit ? "" : " in " + esc(g.name)) + "</div>",
+      money(P(e.amount)) + (can ? "<br>" + btn("edit", e.id, "Edit", "ic") + btn("del", e.id, "Delete", "ic") : ""));
+  };
+  var payRow = function (g, p) {
+    return row(name(p.from) + " → " + name(p.to) + "<div class='mu'>" + esc(g.name) + "</div>",
+      money(p.amountP) + (p.from === me.id || p.to === me.id ? " <button class='ghost' data-act='settle' data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'>Mark settled</button>" : ""));
+  };
+  var stat = function (l, v, c) { return "<div class='card'><span class='mu'>" + l + "</span><b class='" + (c || "") + "'>" + v + "</b></div>"; };
+  var invites = function () {
+    return D.invites.filter(function (i) { return i.invitee_id === me.id; }).map(function (i) {
+      return row(esc(i.inviter_name) + " invited you to <b>" + esc(i.group_name) + "</b>", btn("accept", i.id, "Join", "btn") + " " + btn("decline", i.id, "Decline"));
+    }).join("");
+  };
+
+  function dashboard() {
+    var total = 0, paid = 0, owe = 0, owed = 0, people = {}, recent = [], pend = [];
+    D.groups.forEach(function (g) {
+      g.members.forEach(function (m) { people[m.user_id] = 1; });
+      g.exps.forEach(function (e) { total += P(e.amount); if (e.paid_by === me.id) paid += P(e.amount); recent.push([g, e]); });
+      var b = g.bal[me.id].balance; if (b < 0) owe -= b; else owed += b;
+      g.pay.forEach(function (p) { if (p.from === me.id || p.to === me.id) pend.push(payRow(g, p)); });
     });
-    m.addEventListener("click", function (e) { if (e.target === m || e.target.hasAttribute("data-close")) close(); });
-    var f = $("input,select", m); if (f) f.focus();
+    recent.sort(function (a, b) { return b[1].spent_on.localeCompare(a[1].spent_on); });
+    return invites() + "<div class='grid2'>" + stat("Groups", D.groups.length) + stat("Group members", Object.keys(people).length) +
+      stat("Total group expenses", money(total)) + stat("You paid", money(paid)) + stat("You owe", money(owe), "neg") + stat("Others owe you", money(owed), "pos") +
+      "</div><h3>Pending settlements</h3>" + list(pend, "Nothing to settle.") +
+      "<h3>Recent transactions</h3>" + list(recent.slice(0, 8).map(function (x) { return expRow(x[0], x[1]); }), "No expenses yet. Open My Groups to add one.");
   }
-  function confirmBox(msg, fn, label) { modal("Please confirm", "<p>" + esc(msg) + "</p><br>", function () { fn(); }, label || "Delete"); }
-  function commit(msg) {
-    if (!Store.save()) toast("Could not save: browser storage is unavailable or full.", true); else if (msg) toast(msg);
-    render();
+  function groupsPage() {
+    return "<h3>My Groups</h3>" + invites() + list(D.groups.map(function (g) {
+      return "<a href='#group/" + g.id + "' style='color:inherit;text-decoration:none'>" + row("<b>" + esc(g.name) + "</b><div class='mu'>Members: " + g.members.length + "</div>", "Open") + "</a>";
+    }), "You're not in a group yet. Create one, or ask a friend to invite you.") +
+      card("<form data-form='group'>" + field("New group name", "name", "text", "", "required minlength='2' maxlength='60'") + "<button class='btn'>Create group</button></form>");
   }
-  // ---- profile (name + phone), asked once before the app opens. Stored on this device only. ----
-  function checkProfile(name, phone) {
-    name = String(name || "").trim(); var p = String(phone || "").replace(/[\s\-().]/g, "");
-    if (name.length < 2) return { err: "Enter your name." };
-    if (/^\+91/.test(p)) p = p.slice(3); else if (/^(91)?[6-9]\d{9}$/.test(p) && p.length === 12) p = p.slice(2); else if (/^0[6-9]\d{9}$/.test(p)) p = p.slice(1);
-    if (/^[6-9]\d{9}$/.test(p)) return { name: name, phone: "+91" + p };
-    if (/^\+\d{8,15}$/.test(String(phone).replace(/[\s\-().]/g, "")) && !/^\+91/.test(String(phone).replace(/\s/g, ""))) return { name: name, phone: String(phone).replace(/[\s\-().]/g, "") };
-    return { err: "Enter a valid 10-digit mobile number." };
+  function expenseForm(g, e) {
+    var split = {}; if (e) e.expense_splits.forEach(function (s) { split[s.user_id] = s.share; });
+    return card("<h3>" + (e ? "Edit expense" : "Add expense") + "</h3><form data-form='expense' data-id='" + (e ? e.id : "") + "'>" +
+      field("Description", "description", "text", e && e.description, "required maxlength='200'") +
+      "<div class='two'>" + field("Amount (₹)", "amount", "number", e && e.amount, "required min='0.01' step='0.01'") + field("Date", "date", "date", e ? e.spent_on : new Date().toLocaleDateString("en-CA")) + "</div>" +
+      "<div class='two'><label>Category<select name='category'>" + options(CATS.map(function (c) { return [c, c]; }), e && e.category) + "</select></label>" +
+      "<label>Paid by<select name='paid'>" + options(g.members.map(function (m) { return [m.user_id, name(m.user_id)]; }), e ? e.paid_by : me.id) + "</select></label></div>" +
+      "<p class='mu'>Split between the ticked members. Leave all shares blank to split equally.</p>" +
+      g.members.map(function (m) {
+        var id = m.user_id;
+        return "<div class='two'><label class='chk'><input type='checkbox' name='in' value='" + id + "'" + (!e || id in split ? " checked" : "") + ">" + name(id) + "</label>" +
+          "<input type='number' step='0.01' min='0' name='s_" + id + "' placeholder='Share' value='" + (id in split ? split[id] : "") + "'></div>";
+      }).join("") + "<p><button class='btn full'>Save expense</button></p></form>");
   }
-  var fphone = function (p) { return /^\+91\d{10}$/.test(p) ? "+91 " + p.slice(3, 8) + " " + p.slice(8) : p; };
-  function gate() {
-    $("#app").classList.add("gate"); $("#nav").innerHTML = "";
-    view('<div class="welcome"><div class="logo">₹</div><h2>Welcome</h2><p class="mu">Tell us who you are to get started.</p><form id="pf" novalidate><label>Your name<input id="pn" maxlength="40" autocomplete="name" placeholder="e.g. Arun Kumar"></label><label>Mobile number<input id="pp" type="tel" inputmode="tel" maxlength="18" autocomplete="tel" placeholder="98765 43210"></label><p class="err" id="perr" hidden></p><button class="btn full">Continue</button></form><p class="mu">Saved only on this device. It is not uploaded or shared.</p></div>');
-    $("#pn").focus();
+  function groupPage(g, tab, editId) {
+    var admin = g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; });
+    var h = "<h3>" + esc(g.name) + "</h3><p class='mu'>Group ID <span class='code'>" + g.group_code + "</span></p><div class='chips'>" +
+      [["", "Details"], ["expenses", "Expenses"], ["members", "Members"], ["settlements", "Settlements"]].map(function (t) {
+        return "<a class='ghost' style='" + (t[0] === tab ? "border-color:var(--ac)" : "") + "' href='#group/" + g.id + "/" + t[0] + "'>" + t[1] + "</a>";
+      }).join("") + "</div>";
+    if (tab === "expenses") return h + expenseForm(g, g.exps.find(function (e) { return e.id === editId; })) + "<h3>History</h3>" + list(g.exps.map(function (e) { return expRow(g, e, true); }), "No expenses yet.");
+    if (tab === "members") return h + list(g.members.map(function (m) {
+      var p = D.names[m.user_id] || {};
+      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.email) + ", ID " + esc(p.user_code) + "</div>",
+        m.role === "admin" ? "Admin" : admin || m.user_id === me.id ? btn("remove", m.user_id, m.user_id === me.id ? "Leave" : "Remove") : "");
+    }), "") + (admin ? card("<form data-form='invite'>" + field("Invite by User ID or email", "who", "text", "") + "<button class='btn'>Send invitation</button></form>") : "");
+    if (tab === "settlements") return h + "<h3>Suggested payments</h3>" + list(g.pay.map(function (p) { return payRow(g, p); }), "Everyone is settled up.") +
+      "<h3>History</h3>" + list(g.sets.map(function (s) {
+        return row(name(s.from_user) + " paid " + name(s.to_user) + "<div class='mu'>" + s.settled_on + "</div>", money(P(s.amount)) + (s.created_by === me.id ? " " + btn("unsettle", s.id, "Undo", "ic") : ""));
+      }), "No settlements recorded.");
+    return h + "<div class='card'><table><tr><th>Member</th><th>Paid</th><th>Share</th><th>Balance</th></tr>" + Object.keys(g.bal).map(function (id) {
+      var b = g.bal[id];
+      return "<tr><td>" + name(id) + "</td><td>" + money(b.paid) + "</td><td>" + money(b.share) + "</td><td class='" + (b.balance < 0 ? "neg" : "pos") + "'>" + money(b.balance) + "</td></tr>";
+    }).join("") + "</table></div><p class='mu'>A positive balance means the member should receive money.</p>";
   }
-  // Phone WITH country code, e.g. +91 98765 43210. Indian numbers must be 10 digits starting 6-9; others 7-15 digits.
-  function checkIntlPhone(raw) {
-    var p = String(raw || "").replace(/[\s\-().]/g, ""); if (/^00/.test(p)) p = "+" + p.slice(2);
-    if (!/^\+/.test(p)) return { err: "Start with the country code, for example +91 98765 43210." };
-    if (/^\+91/.test(p)) return /^\+91[6-9]\d{9}$/.test(p) ? { phone: p } : { err: "Indian numbers need 10 digits after +91, starting with 6, 7, 8 or 9." };
-    return /^\+[1-9]\d{6,14}$/.test(p) ? { phone: p } : { err: "Enter a valid phone number with country code." };
+  function profilePage() {
+    var p = D.names[me.id];
+    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>" + esc(p.email) + "</p><form data-form='profile'>" +
+      field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") + field("Phone (optional)", "phone", "tel", p.phone, "maxlength='20'") + "<button class='btn'>Save profile</button></form>") +
+      card("<form data-form='password'>" + field("New password", "password", "password", "", "required minlength='8' autocomplete='new-password'") + "<button class='btn'>Change password</button></form>") + btn("logout", "", "Log out");
   }
-  var checkName = function (n) { n = String(n || "").trim().replace(/\s+/g, " "); return n.length >= 2 && n.length <= 40 && /[A-Za-z\u00C0-\uFFFF]/.test(n) ? { name: n } : { err: "Enter your full name (2 to 40 characters)." }; };
-  var checkPhone = function (phone) { var r = checkProfile("xx", phone); return r.err ? { err: r.err } : { phone: r.phone }; };
-  function view(html) { $("#view").innerHTML = html; }
-  acts.psave = function () {
-    var r = checkProfile($("#pn").value, $("#pp").value), e = $("#perr");
-    if (r.err) { e.textContent = r.err; e.hidden = false; return; }
-    Store.db.profile = { name: r.name, phone: r.phone }; Store.save(); $("#app").classList.remove("gate"); S.page = "dash"; render();
-  };
-  document.addEventListener("submit", function (e) { if (e.target.id === "pf") { e.preventDefault(); acts.psave(); } });
-  acts.pedit = function () {
-    var p = Store.db.profile;
-    if (w.Auth && Auth.signedIn()) {   // account: the email is the verified login; name and phone can be corrected
-      return modal("Edit profile", '<label>Full name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Phone number (with country code)<input name="p" type="tel" inputmode="tel" maxlength="20" value="' + esc(fphone(p.phone)) + '"></label><p class="mu">Email (verified): <b>' + esc(p.email || Auth.user().email) + '</b></p>', function (fd) {
-        var n = checkName(fd.get("n")), ph = checkIntlPhone(fd.get("p")); if (n.err) return n.err; if (ph.err) return ph.err;
-        Sync.setProfile(n.name, ph.phone).then(function () { Store.db.profile = { name: n.name, phone: ph.phone, email: p.email || Auth.user().email }; commit("Profile updated"); }, function (e) { toast(e.message === "bad_phone" ? "Enter a valid phone number with country code." : e.message, true); });
-        return "Saving…";
-      });
+  function authPage() {
+    var m = recovering ? "newpass" : authMode, title = { login: "Log in", register: "Create account", forgot: "Send reset link", newpass: "Set new password" }[m];
+    return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Shared expenses for your groups</p><form data-form='" + m + "'>" +
+      (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60'") : "") +
+      (m !== "newpass" ? field("Email", "email", "email", "") : "") +
+      (m !== "forgot" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
+      "<button class='btn full'>" + title + "</button></form>" + (recovering ? "" : [["login", "Log in"], ["register", "Register"], ["forgot", "Forgot password?"]]
+        .filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ")) + "</div>";
+  }
+
+  async function render(reload, editId) {
+    var run = ++seq, gate = !me || recovering;
+    $("#app").className = gate ? "gate" : "";
+    if (gate) { view.innerHTML = authPage(); return; }
+    var h = location.hash.slice(1).split("/");
+    $("#nav").innerHTML = [["", "🏠", "Dashboard"], ["groups", "👥", "My Groups"], ["profile", "👤", "Profile"]].map(function (n) {
+      return "<button data-act='go' data-id='" + n[0] + "' class='" + ((h[0] === "group" ? "groups" : h[0]) === n[0] ? "on" : "") + "'><span>" + n[1] + "</span>" + n[2] + "</button>";
+    }).join("");
+    try {
+      if (reload || !D) { view.innerHTML = "<div class='empty'>Loading…</div>"; await load(); }
+      if (run !== seq || !me) return;
+      var g = D.groups.find(function (x) { return x.id === h[1]; });
+      view.innerHTML = h[0] === "group" && g ? groupPage(g, h[2] || "", editId) : h[0] === "groups" || h[0] === "group" ? groupsPage() : h[0] === "profile" ? profilePage() : dashboard();
+    } catch (e) { view.innerHTML = "<div class='empty'>Couldn't load your data: " + esc(e.message) + "<br>" + btn("retry", "", "Try again") + "</div>"; }
+  }
+
+  var forms = {
+    login: async function (v) { ok(await sb.auth.signInWithPassword({ email: v.email, password: v.password })); },
+    register: async function (v) {
+      var d = ok(await sb.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.full_name }, emailRedirectTo: location.origin + location.pathname } }));
+      if (!d.session) return "Check your email to confirm your account.";
+    },
+    forgot: async function (v) { ok(await sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname })); return "If that email is registered, a reset link is on its way."; },
+    newpass: async function (v) { ok(await sb.auth.updateUser({ password: v.password })); recovering = false; location.hash = ""; return "Password updated"; },
+    password: async function (v) { ok(await sb.auth.updateUser({ password: v.password })); return "Password updated"; },
+    profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), phone: v.phone }).eq("id", me.id)); return "Profile saved"; },
+    group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
+    invite: async function (v, f, gid) { ok(await sb.rpc("ga_invite_member", { p_group: gid, p_who: v.who })); return "Invitation sent"; },
+    expense: async function (v, f, gid) {
+      var ids = new FormData(f).getAll("in"), total = P(v.amount), splits = {};
+      if (!ids.length) throw new Error("Tick at least one member");
+      if (ids.every(function (i) { return !v["s_" + i]; })) splits = Settle.equalSplit(total, ids);
+      else ids.forEach(function (i) { splits[i] = P(v["s_" + i]); });
+      if (ids.reduce(function (a, i) { return a + splits[i]; }, 0) !== total) throw new Error("Shares must add up to the amount");
+      ids.forEach(function (i) { splits[i] = Settle.fromP(splits[i]); });
+      ok(await sb.rpc("ga_save_expense", { p_id: f.dataset.id || null, p_group: gid, p_paid_by: v.paid, p_amount: Settle.fromP(total), p_category: v.category, p_description: v.description, p_date: v.date, p_splits: splits }));
+      return "Expense saved";
     }
-    modal("Edit profile", '<label>Your name<input name="n" maxlength="40" value="' + esc(p.name) + '"></label><label>Mobile number<input name="p" type="tel" inputmode="tel" maxlength="18" value="' + esc(fphone(p.phone)) + '"></label>', function (fd) {
-      var r = checkProfile(fd.get("n"), fd.get("p")); if (r.err) return r.err;
-      Store.db.profile = { name: r.name, phone: r.phone }; commit("Profile updated");
-    });
   };
-  function render(keep) {
-    var db = Store.db, nav = NAV[db.mode];
-    if (w.Auth && Auth.required()) { if (!Auth.signedIn() || !Auth.user().email || !db.profile || !db.profile.email) return w.Login.render(); }   // accounts on: registered, email-verified and profile complete
-    else if (!db.profile) return gate();
-    $("#app").classList.remove("gate");
-    if (S.page !== "set" && S.page !== "data" && !nav.some(function (n) { return n[0] === S.page; })) S.page = "dash";
-    $("#nav").innerHTML = nav.map(function (n) { return '<button data-act="go" data-page="' + n[0] + '" class="' + (S.page === n[0] ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</button>"; }).join("");
-    $$("#mode button").forEach(function (b) { b.classList.toggle("on", b.dataset.mode === db.mode); b.setAttribute("aria-selected", b.dataset.mode === db.mode); });
-    $("#fab").hidden = S.page === "set" || S.page === "data";
-    $("#fab").textContent = db.mode === "group" ? "＋ Add group expense" : "＋ Add expense";
-    (pages[S.page] || pages.dash)();
-    if (!keep) window.scrollTo(0, 0);
-  }
-  // Re-render after a background sync without losing scroll position or a half-typed field.
-  var pend = false;
-  function refresh() {
-    var a = document.activeElement;
-    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && $("#view").contains(a)) { pend = true; return; }
-    pend = false; render(true);
-  }
-  document.addEventListener("keydown", function (e) {   // make card-buttons work with the keyboard
-    var t = e.target; if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches("[role=button][data-act]")) { e.preventDefault(); t.click(); }
+  document.addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var f = ev.target, b = f.querySelector("button"), v = Object.fromEntries(new FormData(f));
+    b.disabled = true;
+    try {
+      var msg = await forms[f.dataset.form](v, f, location.hash.split("/")[1]);
+      if (msg) toast(msg);
+      if (me && !["login", "register", "forgot"].includes(f.dataset.form)) await render(true);
+    } catch (e) { toast(e.message, true); }
+    b.disabled = false;
   });
-  document.addEventListener("focusout", function () { if (pend) setTimeout(refresh, 80); });
-  acts.go = function (el) { S.page = el.dataset.page; render(); };
-  acts.mode = function (el) { Store.db.mode = el.dataset.mode; S.page = "dash"; Store.save(); render(); };
-  document.addEventListener("click", function (e) { var t = e.target.closest("[data-act]"); if (t && acts[t.dataset.act]) acts[t.dataset.act](t, e); });
-  document.addEventListener("input", function (e) { var t = e.target.closest("[data-in]"); if (t && acts[t.dataset.in]) acts[t.dataset.in](t, e); });
-  w.App = {
-    $: $, $$: $$, esc: esc, inr: inr, today: today, fdate: fdate, S: S, toast: toast, modal: modal, close: close, fphone: fphone, checkPhone: checkPhone, checkIntlPhone: checkIntlPhone, checkName: checkName, view: view, confirmBox: confirmBox, commit: commit, render: render, refresh: refresh,
-    page: function (n, fn) { pages[n] = fn; }, act: function (n, fn) { acts[n] = fn; },
-    view: function (html) { $("#view").innerHTML = html; },
-    start: function () {
-      Store.load(); view('<div class="empty">Loading…</div>');
-      (w.Auth ? Auth.ready() : Promise.resolve()).then(function () { render(); if (w.Sync) w.Sync.start(); });
-    }
-  };
-})(window);
+  document.addEventListener("click", async function (ev) {
+    var b = ev.target.closest("[data-act]"); if (!b) return;
+    var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
+    if (a === "go") { location.hash = id; return; }
+    if (a === "mode") { authMode = id; return render(); }
+    if (a === "retry") return render(true);
+    if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
+    if (["del", "remove", "unsettle", "settle"].includes(a) && !confirm(a === "settle" ? "Mark " + money(+b.dataset.amt) + " as paid?" : "Are you sure?")) return;
+    b.disabled = true;
+    try {
+      if (a === "logout") ok(await sb.auth.signOut());
+      else {
+        var r = a === "del" ? sb.from("ga_group_expenses").delete().eq("id", id) :
+          a === "unsettle" ? sb.from("ga_settlements").delete().eq("id", id) :
+          a === "remove" ? sb.rpc("ga_remove_member", { p_group: gid, p_user: id }) :
+          a === "settle" ? sb.rpc("ga_settle", { p_group: b.dataset.g, p_from: b.dataset.from, p_to: b.dataset.to, p_amount: +b.dataset.amt / 100 }) :
+          sb.rpc("ga_answer_invite", { p_id: id, p_accept: a === "accept" });
+        ok(await r);
+        if (a === "remove" && id === me.id) location.hash = "groups";
+        await render(true);
+      }
+    } catch (e) { toast(e.message, true); b.disabled = false; }
+  });
+  addEventListener("hashchange", function () { render(true); });
+  sb.auth.onAuthStateChange(function (event, session) {
+    var before = me && me.id; me = session && session.user;
+    if (event === "PASSWORD_RECOVERY") recovering = true;
+    if (!me) D = null;
+    // Deferred: calling Supabase inside this callback can deadlock. Token refreshes don't redraw, so typed input survives.
+    if (event === "INITIAL_SESSION" || event === "PASSWORD_RECOVERY" || before !== (me && me.id)) setTimeout(function () { D = null; render(true); });
+  });
+})();
