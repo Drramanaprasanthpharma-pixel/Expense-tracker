@@ -12,34 +12,17 @@
 <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body>
-<div id="app">
+<div id="app" class="gate">
   <nav id="nav" aria-label="Main"></nav>
   <div id="main">
-    <header>
-      <h1>₹ Expense Tracker</h1>
-      <span id="sy" class="sy" role="status"></span>
-      <div class="seg" id="mode" role="tablist" aria-label="Mode">
-        <button data-act="mode" data-mode="individual" title="Your own income and expenses">Personal</button>
-        <button data-act="mode" data-mode="group" title="Shared expenses with friends or flatmates">Groups</button>
-      </div>
-      <button class="ic" data-act="go" data-page="set" aria-label="Settings" title="Settings and profile">⚙️</button>
-    </header>
+    <header><h1>₹ Expense Tracker</h1></header>
     <main id="view"></main>
   </div>
-  <button id="fab" data-act="fab">＋ Add</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="js/storage.js"></script>
-<script src="js/settlements.js"></script>
-<script src="js/charts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/sync.js"></script>
+<script src="js/settlements.js"></script>
 <script src="js/app.js"></script>
-<script src="js/login.js"></script>
-<script src="js/individual.js"></script>
-<script src="js/groups.js"></script>
-<script src="js/dashboard.js"></script>
-<script>App.start();</script>
 </body>
 </html>
