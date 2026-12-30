@@ -102,7 +102,7 @@
     if (tab === "expenses") return h + expenseForm(g, g.exps.find(function (e) { return e.id === editId; })) + "<h3>History</h3>" + list(g.exps.map(function (e) { return expRow(g, e, true); }), "No expenses yet.");
     if (tab === "members") return h + list(g.members.map(function (m) {
       var p = D.names[m.user_id] || {};
-      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.phone || "") + ", ID " + esc(p.user_code) + "</div>",
+      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.email || "") + ", ID " + esc(p.user_code) + "</div>",
         m.role === "admin" ? "Admin" : admin || m.user_id === me.id ? btn("remove", m.user_id, m.user_id === me.id ? "Leave" : "Remove") : "");
     }), "") + (admin ? card("<form data-form='invite'>" + field("Invite by User ID or email", "who", "text", "") + "<button class='btn'>Send invitation</button></form>") : "");
     if (tab === "settlements") return h + "<h3>Suggested payments</h3>" + list(g.pay.map(function (p) { return payRow(g, p); }), "Everyone is settled up.") +
