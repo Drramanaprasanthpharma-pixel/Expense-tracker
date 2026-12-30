@@ -122,7 +122,8 @@
     return h + "<div class='card'><table><tr><th>Member</th><th>Paid</th><th>Share</th><th>Balance</th></tr>" + Object.keys(g.bal).map(function (id) {
       var b = g.bal[id];
       return "<tr><td>" + name(id) + "</td><td>" + money(b.paid) + "</td><td>" + money(b.share) + "</td><td class='" + (b.balance < 0 ? "neg" : "pos") + "'>" + money(b.balance) + "</td></tr>";
-    }).join("") + "</table></div><p class='mu'>A positive balance means the member should receive money.</p>";
+    }).join("") + "</table></div><p class='mu'>A positive balance means the member should receive money.</p>" +
+      (admin ? btn("delgroup", g.id, "Delete group") : "");
   }
   function profilePage() {
     var p = D.names[me.id];
@@ -212,17 +213,24 @@
     if (a === "retry") return render(true);
     if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
     if (["del", "remove", "unsettle", "settle"].includes(a) && !confirm(a === "settle" ? "Mark " + money(+b.dataset.amt) + " as paid?" : "Are you sure?")) return;
+    if (a === "delgroup") {
+      var dg = D.groups.find(function (x) { return x.id === id; });
+      if (!confirm("Delete \"" + dg.name + "\" for every member? All its expenses and settlements will be erased. This cannot be undone." +
+        (dg.pay.length ? "\n\nWarning: this group still has unsettled balances." : ""))) return;
+    }
     b.disabled = true;
     try {
       if (a === "logout") ok(await sb.auth.signOut());
       else {
         var r = a === "del" ? sb.from("ga_group_expenses").delete().eq("id", id) :
           a === "unsettle" ? sb.from("ga_settlements").delete().eq("id", id) :
+          a === "delgroup" ? sb.rpc("ga_delete_group", { p_group: id }) :
           a === "remove" ? sb.rpc("ga_remove_member", { p_group: gid, p_user: id }) :
           a === "settle" ? sb.rpc("ga_settle", { p_group: b.dataset.g, p_from: b.dataset.from, p_to: b.dataset.to, p_amount: +b.dataset.amt / 100 }) :
           sb.rpc("ga_answer_invite", { p_id: id, p_accept: a === "accept" });
         ok(await r);
-        if (a === "remove" && id === me.id) location.hash = "groups";
+        if (a === "delgroup") { toast("Group deleted"); D = null; }
+        if (a === "delgroup" || (a === "remove" && id === me.id)) location.hash = "groups";
         await render(true);
       }
     } catch (e) { toast(e.message, true); b.disabled = false; }
