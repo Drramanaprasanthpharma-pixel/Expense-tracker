@@ -1,6 +1,6 @@
 (function () {
   var sb = supabase.createClient(ET_CONFIG.url, ET_CONFIG.key);
-  var me = null, D = null, recovering = false, authMode = "login", pendingRegistrationEmail = "", pendingRegistrationName = "", seq = 0;
+  var me = null, D = null, recovering = false, authMode = "login", seq = 0;
   var $ = function (s) { return document.querySelector(s); };
   var view = $("#view");
   var CATS = ["Food", "Groceries", "Rent", "Utilities", "Travel", "Entertainment", "Shopping", "Other"];
@@ -102,7 +102,7 @@
     if (tab === "expenses") return h + expenseForm(g, g.exps.find(function (e) { return e.id === editId; })) + "<h3>History</h3>" + list(g.exps.map(function (e) { return expRow(g, e, true); }), "No expenses yet.");
     if (tab === "members") return h + list(g.members.map(function (m) {
       var p = D.names[m.user_id] || {};
-      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.email || "") + ", ID " + esc(p.user_code) + "</div>",
+      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.phone || "") + ", ID " + esc(p.user_code) + "</div>",
         m.role === "admin" ? "Admin" : admin || m.user_id === me.id ? btn("remove", m.user_id, m.user_id === me.id ? "Leave" : "Remove") : "");
     }), "") + (admin ? card("<form data-form='invite'>" + field("Invite by User ID or email", "who", "text", "") + "<button class='btn'>Send invitation</button></form>") : "");
     if (tab === "settlements") return h + "<h3>Suggested payments</h3>" + list(g.pay.map(function (p) { return payRow(g, p); }), "Everyone is settled up.") +
@@ -116,16 +116,16 @@
   }
   function profilePage() {
     var p = D.names[me.id];
-    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Verified email: " + esc(p.email || me.email || "") + "</p><form data-form='profile'>" +
+    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p><form data-form='profile'>" +
       field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") + "<button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
   }
   function authPage() {
-    var m = authMode, title = { login: "Log in", register: "Register with email OTP", otp: "Verify email" }[m];
-    return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Shared expenses for your groups</p><form data-form='" + m + "'>" +
+    var m = authMode, title = { login: "Log in", register: "Create account" }[m];
+    return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Your personal and shared expenses</p><form data-form='" + m + "'>" +
       (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60' autocomplete='name'") : "") +
-      (m === "otp" ? field("6-digit email OTP", "token", "text", "", "required inputmode='numeric' autocomplete='one-time-code' pattern='[0-9]{6}' maxlength='6'") : field("Email", "email", "email", "", "required autocomplete='email'")) +
-      (m === "login" || m === "register" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "' autocomplete='" + (m === "login" ? "current-password" : "new-password") + "'") : "") +
-      "<button class='btn full'>" + title + "</button></form>" + (m === "otp" ? "<p class='mu'>Enter the 6-digit code sent to " + esc(pendingRegistrationEmail) + ".</p>" : "") +
+      field("Phone number (include country code)", "phone", "tel", "", "required placeholder='+919876543210' autocomplete='tel'") +
+      field("Secret code (at least 8 characters)", "password", "password", "", "required minlength='8' autocomplete='" + (m === "login" ? "current-password" : "new-password") + "'") +
+      "<button class='btn full'>" + title + "</button></form>" +
       [["login", "Log in"], ["register", "Create account"]].filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ") + "</div>";
   }
 
@@ -147,19 +147,15 @@
 
   var forms = {
     login: async function (v) {
-      ok(await sb.auth.signInWithPassword({ email: v.email.trim().toLowerCase(), password: v.password }));
+      var phone = v.phone.replace(/[\\s()-]/g, "");
+      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
+      ok(await sb.auth.signInWithPassword({ phone: phone, password: v.password }));
     },
     register: async function (v) {
-      pendingRegistrationEmail = v.email.trim().toLowerCase();
-      pendingRegistrationName = v.full_name.trim();
-      ok(await sb.auth.signUp({ email: pendingRegistrationEmail, password: v.password, options: { data: { full_name: pendingRegistrationName } } }));
-      authMode = "otp"; render();
-      return "A 6-digit verification code was sent to your email.";
-    },
-    otp: async function (v) {
-      ok(await sb.auth.verifyOtp({ email: pendingRegistrationEmail, token: v.token.trim(), type: "signup" }));
-      pendingRegistrationEmail = ""; pendingRegistrationName = ""; authMode = "login";
-      return "Email verified. You're signed in.";
+      var phone = v.phone.replace(/[\\s()-]/g, "");
+      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
+      ok(await sb.auth.signUp({ phone: phone, password: v.password, options: { data: { full_name: v.full_name.trim() } } }));
+      return "Account created. You can now log in with your phone number and secret code.";
     },
     profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim() }).eq("id", me.id)); return "Profile saved"; },
     group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
