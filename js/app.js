@@ -164,7 +164,7 @@
       pendingPhone = ""; pendingRegistrationName = ""; authMode = "login";
       return "Phone verified. You're signed in.";
     },
-    profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), phone: v.phone }).eq("id", me.id)); return "Profile saved"; },
+    profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim() }).eq("id", me.id)); return "Profile saved"; },
     group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
     invite: async function (v, f, gid) { ok(await sb.rpc("ga_invite_member", { p_group: gid, p_who: v.who })); return "Invitation sent"; },
     expense: async function (v, f, gid) {
