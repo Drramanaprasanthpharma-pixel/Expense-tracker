@@ -55,7 +55,7 @@
     if (p.from === me.id && upi) {
       var params = "pa=" + encodeURIComponent(upi) + "&pn=" + encodeURIComponent(recipient.full_name || "Expense Tracker friend") +
         "&am=" + (p.amountP / 100).toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Expense settlement - " + g.name);
-      pay = " <a class='btn' style='display:inline-block;text-decoration:none;padding:7px 10px;font-size:13px' href='upi://pay?" + params + "'>Pay via UPI</a>";
+      pay = " <a class='btn' style='display:inline-block;text-decoration:none;padding:7px 10px;font-size:13px' href='upi://pay?" + params + "'>Pay via UPI</a> " + btn("copyupi", upi, "Copy UPI ID");
     } else if (p.from === me.id) {
       pay = " <span class='mu'>Friend hasn't added a UPI ID</span>";
     }
@@ -203,6 +203,11 @@
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
     if (a === "go") { location.hash = id; return; }
+    if (a === "copyupi") {
+      try { await navigator.clipboard.writeText(id); toast("UPI ID copied: " + id); }
+      catch (e) { toast("Copy this UPI ID: " + id); }
+      return;
+    }
     if (a === "mode") { authMode = id; return render(); }
     if (a === "retry") return render(true);
     if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
