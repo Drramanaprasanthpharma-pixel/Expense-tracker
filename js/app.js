@@ -49,8 +49,18 @@
       money(P(e.amount)) + (can ? "<br>" + btn("edit", e.id, "Edit", "ic") + btn("del", e.id, "Delete", "ic") : ""));
   };
   var payRow = function (g, p) {
+    var recipient = D.names[p.to] || {};
+    var upi = String(recipient.upi_id || "").trim();
+    var pay = "";
+    if (p.from === me.id && upi) {
+      var params = "pa=" + encodeURIComponent(upi) + "&pn=" + encodeURIComponent(recipient.full_name || "Expense Tracker friend") +
+        "&am=" + (p.amountP / 100).toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Expense settlement - " + g.name);
+      pay = " <a class='btn' style='display:inline-block;text-decoration:none;padding:7px 10px;font-size:13px' href='upi://pay?" + params + "'>Pay via UPI</a>";
+    } else if (p.from === me.id) {
+      pay = " <span class='mu'>Friend hasn't added a UPI ID</span>";
+    }
     return row(name(p.from) + " → " + name(p.to) + "<div class='mu'>" + esc(g.name) + "</div>",
-      money(p.amountP) + (p.from === me.id || p.to === me.id ? " <button class='ghost' data-act='settle' data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'>Mark settled</button>" : ""));
+      money(p.amountP) + pay + (p.from === me.id || p.to === me.id ? " <button class='ghost' data-act='settle' data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'>Mark settled</button>" : ""));
   };
   var stat = function (l, v, c) { return "<div class='card'><span class='mu'>" + l + "</span><b class='" + (c || "") + "'>" + v + "</b></div>"; };
   var invites = function () {
@@ -117,7 +127,9 @@
   function profilePage() {
     var p = D.names[me.id];
     return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p><form data-form='profile'>" +
-      field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") + "<button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
+      field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") +
+      field("Your UPI ID (optional)", "upi_id", "text", p.upi_id || "", "placeholder='name@bank' autocomplete='off'") +
+      "<p class='mu'>Friends can use this ID to open their UPI app with a settlement amount prefilled.</p><button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
   }
   function authPage() {
     var m = authMode, title = { login: "Log in", register: "Create account" }[m];
@@ -157,7 +169,12 @@
       ok(await sb.auth.signUp({ phone: phone, password: v.password, options: { data: { full_name: v.full_name.trim() } } }));
       return "Account created. You can now log in with your phone number and secret code.";
     },
-    profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim() }).eq("id", me.id)); return "Profile saved"; },
+    profile: async function (v) {
+      var upi = (v.upi_id || "").trim();
+      if (upi && !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(upi)) throw new Error("Enter a valid UPI ID, e.g. name@bank");
+      ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), upi_id: upi || null }).eq("id", me.id));
+      return "Profile saved";
+    },
     group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
     invite: async function (v, f, gid) { ok(await sb.rpc("ga_invite_member", { p_group: gid, p_who: v.who })); return "Invitation sent"; },
     expense: async function (v, f, gid) {
