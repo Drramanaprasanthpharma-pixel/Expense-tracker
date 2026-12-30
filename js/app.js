@@ -146,15 +146,15 @@
 
   var forms = {
     login: async function (v) {
-      var phone = v.phone.replace(/[\\s()-]/g, "");
-      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
+      var phone = v.phone.replace(/[\s()-]/g, "");
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
       pendingPhone = phone; pendingAuthMode = "login";
       ok(await sb.auth.signInWithOtp({ phone: phone, options: { shouldCreateUser: false } }));
       authMode = "otp"; render(); return "Login OTP sent by SMS.";
     },
     register: async function (v) {
-      var phone = v.phone.replace(/[\\s()-]/g, "");
-      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
+      var phone = v.phone.replace(/[\s()-]/g, "");
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
       pendingPhone = phone; pendingRegistrationName = v.full_name.trim(); pendingAuthMode = "register";
       ok(await sb.auth.signInWithOtp({ phone: phone, options: { shouldCreateUser: true, data: { full_name: pendingRegistrationName } } }));
       authMode = "otp"; render(); return "Registration OTP sent by SMS.";
