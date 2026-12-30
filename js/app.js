@@ -1,6 +1,6 @@
 (function () {
   var sb = supabase.createClient(ET_CONFIG.url, ET_CONFIG.key);
-  var me = null, D = null, recovering = /type=recovery/.test(location.hash), authMode = "login", seq = 0;
+  var me = null, D = null, recovering = /type=recovery/.test(location.hash), authMode = "login", pendingRegistrationEmail = "", pendingRegistrationName = "", seq = 0;
   var $ = function (s) { return document.querySelector(s); };
   var view = $("#view");
   var CATS = ["Food", "Groceries", "Rent", "Utilities", "Travel", "Entertainment", "Shopping", "Other"];
@@ -121,12 +121,13 @@
       card("<form data-form='password'>" + field("New password", "password", "password", "", "required minlength='8' autocomplete='new-password'") + "<button class='btn'>Change password</button></form>") + btn("logout", "", "Log out");
   }
   function authPage() {
-    var m = recovering ? "newpass" : authMode, title = { login: "Log in", register: "Create account", forgot: "Send reset link", newpass: "Set new password" }[m];
+    var m = recovering ? "newpass" : authMode, title = { login: "Log in", register: "Register with email OTP", otp: "Verify email", forgot: "Send reset link", newpass: "Set new password" }[m];
     return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Shared expenses for your groups</p><form data-form='" + m + "'>" +
       (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60'") : "") +
-      (m !== "newpass" ? field("Email", "email", "email", "") : "") +
-      (m !== "forgot" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
-      "<button class='btn full'>" + title + "</button></form>" + (recovering ? "" : [["login", "Log in"], ["register", "Register"], ["forgot", "Forgot password?"]]
+      (m === "otp" ? field("6-digit email OTP", "token", "text", "", "required inputmode='numeric' autocomplete='one-time-code' pattern='[0-9]{6}' maxlength='6'") : (m !== "newpass" ? field("Email", "email", "email", m === "otp" ? pendingRegistrationEmail : "") : "")) +
+      (m === "login" || m === "newpass" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
+      "<button class='btn full'>" + title + "</button></form>" + (m === "otp" ? "<p class='mu'>Enter the 6-digit code sent to " + esc(pendingRegistrationEmail) + ".</p>" : "") +
+      (recovering ? "" : [["login", "Log in"], ["register", "Register"], ["forgot", "Forgot password?"]]
         .filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ")) + "</div>";
   }
 
@@ -149,8 +150,19 @@
   var forms = {
     login: async function (v) { ok(await sb.auth.signInWithPassword({ email: v.email, password: v.password })); },
     register: async function (v) {
-      var d = ok(await sb.auth.signUp({ email: v.email, password: v.password, options: { data: { full_name: v.full_name }, emailRedirectTo: location.origin + location.pathname } }));
-      if (!d.session) return "Check your email to confirm your account.";
+      pendingRegistrationEmail = v.email.trim().toLowerCase();
+      pendingRegistrationName = v.full_name.trim();
+      ok(await sb.auth.signInWithOtp({ email: pendingRegistrationEmail, options: { shouldCreateUser: true, data: { full_name: pendingRegistrationName } } }));
+      authMode = "otp";
+      render();
+      return "A verification code was sent to your email.";
+    },
+    otp: async function (v) {
+      ok(await sb.auth.verifyOtp({ email: pendingRegistrationEmail, token: v.token.trim(), type: "email" }));
+      pendingRegistrationEmail = "";
+      pendingRegistrationName = "";
+      authMode = "login";
+      return "Email verified. You're signed in.";
     },
     forgot: async function (v) { ok(await sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname })); return "If that email is registered, a reset link is on its way."; },
     newpass: async function (v) { ok(await sb.auth.updateUser({ password: v.password })); recovering = false; location.hash = ""; return "Password updated"; },
@@ -176,7 +188,7 @@
     try {
       var msg = await forms[f.dataset.form](v, f, location.hash.split("/")[1]);
       if (msg) toast(msg);
-      if (me && !["login", "register", "forgot"].includes(f.dataset.form)) await render(true);
+      if (me && !["login", "register", "otp", "forgot"].includes(f.dataset.form)) await render(true);
     } catch (e) { toast(e.message, true); }
     b.disabled = false;
   });
