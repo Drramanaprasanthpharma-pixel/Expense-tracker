@@ -125,7 +125,7 @@
     return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Shared expenses for your groups</p><form data-form='" + m + "'>" +
       (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60'") : "") +
       (m === "otp" ? field("6-digit email OTP", "token", "text", "", "required inputmode='numeric' autocomplete='one-time-code' pattern='[0-9]{6}' maxlength='6'") : (m !== "newpass" ? field("Email", "email", "email", m === "otp" ? pendingRegistrationEmail : "") : "")) +
-      (m === "login" || m === "newpass" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
+      (m === "login" || m === "newpass" || m === "register" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
       "<button class='btn full'>" + title + "</button></form>" + (m === "otp" ? "<p class='mu'>Enter the 6-digit code sent to " + esc(pendingRegistrationEmail) + ".</p>" : "") +
       (recovering ? "" : [["login", "Log in"], ["register", "Register"], ["forgot", "Forgot password?"]]
         .filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ")) + "</div>";
@@ -152,13 +152,13 @@
     register: async function (v) {
       pendingRegistrationEmail = v.email.trim().toLowerCase();
       pendingRegistrationName = v.full_name.trim();
-      ok(await sb.auth.signInWithOtp({ email: pendingRegistrationEmail, options: { shouldCreateUser: true, data: { full_name: pendingRegistrationName } } }));
+      ok(await sb.auth.signUp({ email: pendingRegistrationEmail, password: v.password, options: { data: { full_name: pendingRegistrationName } } }));
       authMode = "otp";
       render();
       return "A verification code was sent to your email.";
     },
     otp: async function (v) {
-      ok(await sb.auth.verifyOtp({ email: pendingRegistrationEmail, token: v.token.trim(), type: "email" }));
+      ok(await sb.auth.verifyOtp({ email: pendingRegistrationEmail, token: v.token.trim(), type: "signup" }));
       pendingRegistrationEmail = "";
       pendingRegistrationName = "";
       authMode = "login";
