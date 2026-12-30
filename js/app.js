@@ -1,6 +1,6 @@
 (function () {
   var sb = supabase.createClient(ET_CONFIG.url, ET_CONFIG.key);
-  var me = null, D = null, recovering = /type=recovery/.test(location.hash), authMode = "login", pendingRegistrationEmail = "", pendingRegistrationName = "", seq = 0;
+  var me = null, D = null, recovering = false, authMode = "login", pendingPhone = "", pendingRegistrationName = "", pendingAuthMode = "login", seq = 0;
   var $ = function (s) { return document.querySelector(s); };
   var view = $("#view");
   var CATS = ["Food", "Groceries", "Rent", "Utilities", "Travel", "Entertainment", "Shopping", "Other"];
@@ -102,9 +102,9 @@
     if (tab === "expenses") return h + expenseForm(g, g.exps.find(function (e) { return e.id === editId; })) + "<h3>History</h3>" + list(g.exps.map(function (e) { return expRow(g, e, true); }), "No expenses yet.");
     if (tab === "members") return h + list(g.members.map(function (m) {
       var p = D.names[m.user_id] || {};
-      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.email) + ", ID " + esc(p.user_code) + "</div>",
+      return row("<b>" + name(m.user_id) + "</b><div class='mu'>" + esc(p.phone || "") + ", ID " + esc(p.user_code) + "</div>",
         m.role === "admin" ? "Admin" : admin || m.user_id === me.id ? btn("remove", m.user_id, m.user_id === me.id ? "Leave" : "Remove") : "");
-    }), "") + (admin ? card("<form data-form='invite'>" + field("Invite by User ID or email", "who", "text", "") + "<button class='btn'>Send invitation</button></form>") : "");
+    }), "") + (admin ? card("<form data-form='invite'>" + field("Invite by User ID or phone number", "who", "text", "") + "<button class='btn'>Send invitation</button></form>") : "");
     if (tab === "settlements") return h + "<h3>Suggested payments</h3>" + list(g.pay.map(function (p) { return payRow(g, p); }), "Everyone is settled up.") +
       "<h3>History</h3>" + list(g.sets.map(function (s) {
         return row(name(s.from_user) + " paid " + name(s.to_user) + "<div class='mu'>" + s.settled_on + "</div>", money(P(s.amount)) + (s.created_by === me.id ? " " + btn("unsettle", s.id, "Undo", "ic") : ""));
@@ -116,19 +116,16 @@
   }
   function profilePage() {
     var p = D.names[me.id];
-    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>" + esc(p.email) + "</p><form data-form='profile'>" +
-      field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") + field("Phone (optional)", "phone", "tel", p.phone, "maxlength='20'") + "<button class='btn'>Save profile</button></form>") +
-      card("<form data-form='password'>" + field("New password", "password", "password", "", "required minlength='8' autocomplete='new-password'") + "<button class='btn'>Change password</button></form>") + btn("logout", "", "Log out");
+    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Verified phone: " + esc(p.phone || me.phone || "") + "</p><form data-form='profile'>" +
+      field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") + "<button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
   }
   function authPage() {
-    var m = recovering ? "newpass" : authMode, title = { login: "Log in", register: "Register with email OTP", otp: "Verify email", forgot: "Send reset link", newpass: "Set new password" }[m];
+    var m = authMode, title = { login: "Send login OTP", register: "Register with SMS OTP", otp: "Verify phone number" }[m];
     return "<div class='welcome'><h2>Expense Tracker</h2><p class='mu'>Shared expenses for your groups</p><form data-form='" + m + "'>" +
-      (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60'") : "") +
-      (m === "otp" ? field("6-digit email OTP", "token", "text", "", "required inputmode='numeric' autocomplete='one-time-code' pattern='[0-9]{6}' maxlength='6'") : (m !== "newpass" ? field("Email", "email", "email", m === "otp" ? pendingRegistrationEmail : "") : "")) +
-      (m === "login" || m === "newpass" || m === "register" ? field("Password", "password", "password", "", "required minlength='" + (m === "login" ? 1 : 8) + "'") : "") +
-      "<button class='btn full'>" + title + "</button></form>" + (m === "otp" ? "<p class='mu'>Enter the 6-digit code sent to " + esc(pendingRegistrationEmail) + ".</p>" : "") +
-      (recovering ? "" : [["login", "Log in"], ["register", "Register"], ["forgot", "Forgot password?"]]
-        .filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ")) + "</div>";
+      (m === "register" ? field("Full name", "full_name", "text", "", "required minlength='2' maxlength='60' autocomplete='name'") : "") +
+      (m === "otp" ? field("6-digit SMS OTP", "token", "text", "", "required inputmode='numeric' autocomplete='one-time-code' pattern='[0-9]{6}' maxlength='6'") : field("Phone number (include country code)", "phone", "tel", "", "required placeholder='+919876543210' autocomplete='tel'")) +
+      "<button class='btn full'>" + title + "</button></form>" + (m === "otp" ? "<p class='mu'>Enter the 6-digit code sent to " + esc(pendingPhone) + ".</p>" : "") +
+      [["login", "Log in"], ["register", "Create account"]].filter(function (x) { return x[0] !== m; }).map(function (x) { return btn("mode", x[0], x[1], "linkbtn"); }).join(" ") + "</div>";
   }
 
   async function render(reload, editId) {
@@ -148,25 +145,25 @@
   }
 
   var forms = {
-    login: async function (v) { ok(await sb.auth.signInWithPassword({ email: v.email, password: v.password })); },
+    login: async function (v) {
+      var phone = v.phone.replace(/[\\s()-]/g, "");
+      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
+      pendingPhone = phone; pendingAuthMode = "login";
+      ok(await sb.auth.signInWithOtp({ phone: phone, options: { shouldCreateUser: false } }));
+      authMode = "otp"; render(); return "Login OTP sent by SMS.";
+    },
     register: async function (v) {
-      pendingRegistrationEmail = v.email.trim().toLowerCase();
-      pendingRegistrationName = v.full_name.trim();
-      ok(await sb.auth.signUp({ email: pendingRegistrationEmail, password: v.password, options: { data: { full_name: pendingRegistrationName } } }));
-      authMode = "otp";
-      render();
-      return "A verification code was sent to your email.";
+      var phone = v.phone.replace(/[\\s()-]/g, "");
+      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter your phone in international format, e.g. +919876543210");
+      pendingPhone = phone; pendingRegistrationName = v.full_name.trim(); pendingAuthMode = "register";
+      ok(await sb.auth.signInWithOtp({ phone: phone, options: { shouldCreateUser: true, data: { full_name: pendingRegistrationName } } }));
+      authMode = "otp"; render(); return "Registration OTP sent by SMS.";
     },
     otp: async function (v) {
-      ok(await sb.auth.verifyOtp({ email: pendingRegistrationEmail, token: v.token.trim(), type: "signup" }));
-      pendingRegistrationEmail = "";
-      pendingRegistrationName = "";
-      authMode = "login";
-      return "Email verified. You're signed in.";
+      ok(await sb.auth.verifyOtp({ phone: pendingPhone, token: v.token.trim(), type: "sms" }));
+      pendingPhone = ""; pendingRegistrationName = ""; authMode = "login";
+      return "Phone verified. You're signed in.";
     },
-    forgot: async function (v) { ok(await sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname })); return "If that email is registered, a reset link is on its way."; },
-    newpass: async function (v) { ok(await sb.auth.updateUser({ password: v.password })); recovering = false; location.hash = ""; return "Password updated"; },
-    password: async function (v) { ok(await sb.auth.updateUser({ password: v.password })); return "Password updated"; },
     profile: async function (v) { ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), phone: v.phone }).eq("id", me.id)); return "Profile saved"; },
     group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
     invite: async function (v, f, gid) { ok(await sb.rpc("ga_invite_member", { p_group: gid, p_who: v.who })); return "Invitation sent"; },
@@ -188,7 +185,7 @@
     try {
       var msg = await forms[f.dataset.form](v, f, location.hash.split("/")[1]);
       if (msg) toast(msg);
-      if (me && !["login", "register", "otp", "forgot"].includes(f.dataset.form)) await render(true);
+      if (me && !["login", "register", "otp"].includes(f.dataset.form)) await render(true);
     } catch (e) { toast(e.message, true); }
     b.disabled = false;
   });
