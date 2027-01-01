@@ -33,10 +33,21 @@ jobs:
             fi
           done
 
-          mkdir -p www
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          mkdir -p www artifacts
           cp -r ../index.html ../css ../js ../privacy.html ../delete-account.html www/
+          cp -r ../assets assets
           npm install --no-audit --no-fund
           npx cap add android
+
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            mkdir -p "android/app/src/main/res/mipmap-$1"
+            rsvg-convert -w "$2" -h "$2" assets/play-store-icon.svg > "android/app/src/main/res/mipmap-$1/ic_launcher.png"
+          done
+          rsvg-convert -w 512 -h 512 assets/play-store-icon.svg > artifacts/play-store-icon.png
+          rsvg-convert -w 1024 -h 500 assets/play-store-feature-graphic.svg > artifacts/play-store-feature-graphic.png
 
           test -f android/variables.gradle || { echo "::error::Capacitor Android variables.gradle not found"; exit 1; }
           sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 36/' android/variables.gradle
@@ -77,12 +88,12 @@ jobs:
           test -s "$AAB"
           unzip -t "$AAB" >/dev/null
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
-          mkdir -p artifacts
-          cp "$AAB" artifacts/expense-tracker-release.aab
+          mkdir -p mobile/artifacts
+          cp "$AAB" mobile/artifacts/expense-tracker-release.aab
           rm -f "$UPLOAD_KEYSTORE_PATH"
       - uses: actions/upload-artifact@v4
         with:
           name: expense-tracker-play-aab
-          path: mobile/artifacts/expense-tracker-release.aab
+          path: mobile/artifacts/*
           if-no-files-found: error
           retention-days: 14
