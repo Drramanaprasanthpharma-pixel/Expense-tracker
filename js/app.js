@@ -75,13 +75,24 @@
   }
   function openUpi(b) {
     var vpa = b.dataset.vpa, amt = +$("#pamt").value;
-    if (!vpa) { // phone only: copy the number and open the app
-      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.phone).catch(function () {});
-      toast("Number " + b.dataset.phone + " copied");
-      location.href = APPS[b.dataset.id][1].split("//")[0] + "//";
+    if (!(amt >= 1) || !Number.isFinite(amt)) return toast("Enter an amount of at least ₹1", true);
+    if (!vpa) { // A mobile number is not a UPI payee address; copy it and open the selected app.
+      var phone = String(b.dataset.phone || "").replace(/\D/g, "");
+      if (phone.length < 10) return toast("No valid mobile number is saved for this member.", true);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(phone).then(function () {
+          toast("Number " + phone + " copied. Select the recipient and enter ₹" + amt.toFixed(2) + ".");
+        }).catch(function () {
+          toast("Open " + APPS[b.dataset.id][0] + " and enter the number " + phone + " manually.");
+        });
+      } else {
+        toast("Open " + APPS[b.dataset.id][0] + " and enter the number " + phone + " manually.");
+      }
+      // Launch the app only after a user tap. Do not use an empty custom URI,
+      // which may open the app without opening its payment screen.
+      window.location.href = APPS[b.dataset.id][1];
       return;
     }
-    if (!(amt >= 1)) return toast("Enter an amount of at least ₹1", true);
     location.href = APPS[b.dataset.id][1] + "?pa=" + encodeURIComponent(vpa) + "&pn=" + encodeURIComponent(b.dataset.name) +
       "&am=" + amt.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Settlement - " + b.dataset.note);
   }
