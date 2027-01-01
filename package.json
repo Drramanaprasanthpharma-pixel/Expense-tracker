@@ -5,8 +5,9 @@
   "description": "Expense Tracker web app and Android wrapper",
   "scripts": {
     "start": "npx serve .",
-    "android:add": "cap add android",
-    "android:sync": "cap sync android",
+    "android:prepare": "node scripts/prepare-web.js",
+    "android:add": "npm run android:prepare && cap add android",
+    "android:sync": "npm run android:prepare && cap sync android",
     "android:open": "cap open android",
     "test": "node tests/settlements.test.js && node tests/auth.test.js && node tests/account-sync.test.js && node tests/sync.test.js"
   },
