@@ -7,8 +7,8 @@ A responsive, group-only expense tracker using Supabase Auth and Postgres.
 This version uses namespaced `ga_*` tables and `ga_*` RPC functions in the `public` schema. It does **not** rename, drop, or overwrite the existing `profiles`, `groups`, `group_members`, `group_expenses`, `expense_splits`, `settlements`, legacy `et_*` tables, existing auth triggers, or existing functions.
 
 1. Back up the Supabase project.
-2. In Supabase SQL Editor, run `supabase/migrations/202612280001_group_expenses.sql` once.
-   Then run the later files in `supabase/migrations/` dated `20261230…` and `202701010001_join_code.sql`, if not already run.
+2. In Supabase SQL Editor, run `supabase/migrations/20261230052349_expense_tracker_group_expenses_202612280001.sql` once.
+   The other group-app files are in `supabase/unrecorded/`; check the live schema before running any of them.
 3. In Authentication → Providers, enable Email/password.
 4. In Authentication → URL Configuration, add the deployed site URL and `http://localhost:3000` as redirect URLs.
 5. Deploy this repository to Vercel, or run `npx serve`.
