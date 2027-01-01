@@ -59,6 +59,13 @@
     } else if (p.from === me.id) {
       pay = " <span class='mu'>Friend hasn't added a UPI ID</span>";
     }
+    var mobile = /^\+91([6-9]\d{9})$/.exec(recipient.phone || "");
+    if (p.from === me.id && mobile) {
+      pay = (upi ? pay : "") + "<div class='mu'>Pay " + money(p.amountP) + " to " + mobile[1] + ". Tap an app (copies the number), paste it under pay to phone number, and check the name before paying.</div>" +
+        [["Google Pay", "tez://"], ["PhonePe", "phonepe://"], ["Paytm", "paytmmp://"]].map(function (a) {
+          return " <a class='ghost' style='display:inline-block;text-decoration:none' data-act='payphone' data-id='" + mobile[1] + "' href='" + a[1] + "'>" + a[0] + "</a>";
+        }).join("");
+    }
     return row(name(p.from) + " → " + name(p.to) + "<div class='mu'>" + esc(g.name) + "</div>",
       money(p.amountP) + pay + (p.from === me.id || p.to === me.id ? " <button class='ghost' data-act='settle' data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'>Mark settled</button>" : ""));
   };
@@ -210,6 +217,11 @@
     if (a === "copyupi") {
       try { await navigator.clipboard.writeText(id); toast("UPI ID copied: " + id); }
       catch (e) { toast("Copy this UPI ID: " + id); }
+      return;
+    }
+    if (a === "payphone") { // the link itself opens the app
+      try { await navigator.clipboard.writeText(id); toast("Number copied: " + id); }
+      catch (e) { toast("Enter this number: " + id); }
       return;
     }
     if (a === "copycode") {
