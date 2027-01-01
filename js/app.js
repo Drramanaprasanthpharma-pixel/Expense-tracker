@@ -49,26 +49,35 @@
       money(P(e.amount)) + (can ? "<br>" + btn("edit", e.id, "Edit", "ic") + btn("del", e.id, "Delete", "ic") : ""));
   };
   var payRow = function (g, p) {
-    var recipient = D.names[p.to] || {};
-    var upi = String(recipient.upi_id || "").trim();
-    var pay = "";
-    if (p.from === me.id && upi) {
-      var params = "pa=" + encodeURIComponent(upi) + "&pn=" + encodeURIComponent(recipient.full_name || "Expense Tracker friend") +
-        "&am=" + (p.amountP / 100).toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Expense settlement - " + g.name);
-      pay = " <a class='btn' style='display:inline-block;text-decoration:none;padding:7px 10px;font-size:13px' href='upi://pay?" + params + "'>Pay via UPI</a> " + btn("copyupi", upi, "Copy UPI ID");
-    } else if (p.from === me.id) {
-      pay = " <span class='mu'>Friend hasn't added a UPI ID</span>";
-    }
-    var mobile = /^\+91([6-9]\d{9})$/.exec(recipient.phone || "");
-    if (p.from === me.id && mobile) {
-      pay = (upi ? pay : "") + "<div class='mu'>Pay " + money(p.amountP) + " to " + mobile[1] + ". Tap an app (copies the number), paste it under pay to phone number, and check the name before paying.</div>" +
-        [["Google Pay", "tez://"], ["PhonePe", "phonepe://"], ["Paytm", "paytmmp://"]].map(function (a) {
-          return " <a class='ghost' style='display:inline-block;text-decoration:none' data-act='payphone' data-id='" + mobile[1] + "' href='" + a[1] + "'>" + a[0] + "</a>";
-        }).join("");
-    }
-    return row(name(p.from) + " → " + name(p.to) + "<div class='mu'>" + esc(g.name) + "</div>",
-      money(p.amountP) + pay + (p.from === me.id || p.to === me.id ? " <button class='ghost' data-act='settle' data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'>Mark settled</button>" : ""));
+    var mine = p.from === me.id, due = p.to === me.id;
+    var data = " data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'";
+    return card("<span class='tag " + (mine ? "neg" : due ? "pos" : "mu") + "'>" + (mine ? "To pay" : due ? "To receive" : "Pending") + "</span>" +
+      "<div class='tx'><div><b>" + name(p.from) + " → " + name(p.to) + "</b><div class='mu'>" + esc(g.name) + "</div></div><div class='amt big'>" + money(p.amountP) + "</div></div>" +
+      (mine || due ? "<div class='row acts'>" + (mine ? "<button class='btn' data-act='pay'" + data + ">Pay " + money(p.amountP) + "</button>" : "") +
+        "<button class='ghost' data-act='settle'" + data + ">Mark settled</button></div>" : ""));
   };
+  var APPS = { gpay: ["Google Pay", "tez://upi/pay"], phonepe: ["PhonePe", "phonepe://pay"], paytm: ["Paytm", "paytmmp://pay"], any: ["Other UPI app", "upi://pay"] };
+  function closeSheet() { var o = $("#sheet"); if (o) o.remove(); }
+  function paySheet(d) {
+    var to = D.names[d.to] || {}, g = D.groups.find(function (x) { return x.id === d.g; });
+    var mobile = /^\+91([6-9]\d{9})$/.exec(to.phone || "");
+    closeSheet();
+    document.body.insertAdjacentHTML("beforeend", "<div class='ov' id='sheet'><div class='mod' role='dialog' aria-modal='true' aria-label='Pay'>" +
+      "<div class='sec'><h3>Pay " + esc(to.full_name || "friend") + "</h3><button data-act='close'>Close</button></div><p class='mu'>" + esc(g.name) + "</p>" +
+      field("Amount (₹)", "amt", "number", (+d.amt / 100).toFixed(2), "id='pamt' min='1' step='0.01' inputmode='decimal'") +
+      field("Friend's UPI ID", "vpa", "text", to.upi_id || "", "id='pvpa' placeholder='name@bank' autocomplete='off' autocapitalize='none'") +
+      "<div class='apps'>" + Object.keys(APPS).map(function (k) { return "<button class='ghost' data-act='upi' data-id='" + k + "' data-name='" + esc(to.full_name || "Friend") + "' data-note='" + esc(g.name) + "'>" + APPS[k][0] + "</button>"; }).join("") + "</div>" +
+      (mobile ? "<p class='mu'>No UPI ID? " + btn("copyno", mobile[1], "Copy " + mobile[1], "ic lnk") + " and pay to that number inside your UPI app.</p>" : "") +
+      "<button class='btn full' data-act='settle' data-g='" + d.g + "' data-from='" + d.from + "' data-to='" + d.to + "' data-amt='" + d.amt + "' id='pdone'>I've paid, mark settled</button></div></div>");
+  }
+  function openUpi(b) {
+    var vpa = $("#pvpa").value.trim(), amt = +$("#pamt").value;
+    if (!/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(vpa)) return toast("Enter your friend's UPI ID, like name@bank", true);
+    if (!(amt >= 1)) return toast("Enter an amount of at least ₹1", true);
+    location.href = APPS[b.dataset.id][1] + "?pa=" + encodeURIComponent(vpa) + "&pn=" + encodeURIComponent(b.dataset.name) +
+      "&am=" + amt.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Settlement - " + b.dataset.note);
+  }
+  document.addEventListener("input", function (ev) { if (ev.target.id === "pamt") $("#pdone").dataset.amt = Math.round(ev.target.value * 100); });
   var stat = function (l, v, c) { return "<div class='card'><span class='mu'>" + l + "</span><b class='" + (c || "") + "'>" + v + "</b></div>"; };
   var invites = function () {
     return D.invites.filter(function (i) { return i.invitee_id === me.id; }).map(function (i) {
@@ -85,8 +94,8 @@
       g.pay.forEach(function (p) { if (p.from === me.id || p.to === me.id) pend.push(payRow(g, p)); });
     });
     recent.sort(function (a, b) { return b[1].spent_on.localeCompare(a[1].spent_on); });
-    return invites() + "<div class='grid2'>" + stat("Groups", D.groups.length) + stat("Group members", Object.keys(people).length) +
-      stat("Total group expenses", money(total)) + stat("You paid", money(paid)) + stat("You owe", money(owe), "neg") + stat("Others owe you", money(owed), "pos") +
+    return invites() + "<div class='grid2'>" + stat("To pay", money(owe), "neg") + stat("To receive", money(owed), "pos") + stat("Groups", D.groups.length) + stat("Group members", Object.keys(people).length) +
+      stat("Total group expenses", money(total)) + stat("You paid", money(paid)) +
       "</div><h3>Pending settlements</h3>" + list(pend, "Nothing to settle.") +
       "<h3>Recent transactions</h3>" + list(recent.slice(0, 8).map(function (x) { return expRow(x[0], x[1]); }), "No expenses yet. Open My Groups to add one.");
   }
@@ -114,9 +123,9 @@
   function groupPage(g, tab, editId) {
     var admin = g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; });
     var h = "<h3>" + esc(g.name) + "</h3>" + card("<b>Join code</b><p><span class='code'>" + g.group_code + "</span> " + btn("copycode", g.group_code, "Copy code") +
-      (admin ? " " + btn("newcode", g.id, "New code") : "") + "</p><p class='mu'>Anyone with this code can join the group and see its expenses and members' phone numbers.</p>") + "<div class='chips'>" +
+      (admin ? " " + btn("newcode", g.id, "New code") : "") + "</p><p class='mu'>Anyone with this code can join the group and see its expenses and members' phone numbers.</p>") + "<div class='chips tabs'>" +
       [["", "Details"], ["expenses", "Expenses"], ["members", "Members"], ["settlements", "Settlements"]].map(function (t) {
-        return "<a class='ghost' style='" + (t[0] === tab ? "border-color:var(--ac)" : "") + "' href='#group/" + g.id + "/" + t[0] + "'>" + t[1] + "</a>";
+        return "<a class='ghost' " + (t[0] === tab ? "aria-current='page'" : "") + " href='#group/" + g.id + "/" + t[0] + "'>" + t[1] + "</a>";
       }).join("") + "</div>";
     if (tab === "expenses") return h + expenseForm(g, g.exps.find(function (e) { return e.id === editId; })) + "<h3>History</h3>" + list(g.exps.map(function (e) { return expRow(g, e, true); }), "No expenses yet.");
     if (tab === "members") return h + list(g.members.map(function (m) {
@@ -214,13 +223,11 @@
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
     if (a === "go") { location.hash = id; return; }
-    if (a === "copyupi") {
-      try { await navigator.clipboard.writeText(id); toast("UPI ID copied: " + id); }
-      catch (e) { toast("Copy this UPI ID: " + id); }
-      return;
-    }
-    if (a === "payphone") { // the link itself opens the app
-      try { await navigator.clipboard.writeText(id); toast("Number copied: " + id); }
+    if (a === "pay") return paySheet(b.dataset);
+    if (a === "close") return closeSheet();
+    if (a === "upi") return openUpi(b);
+    if (a === "copyno") {
+      try { await navigator.clipboard.writeText(id); toast("Number copied"); }
       catch (e) { toast("Enter this number: " + id); }
       return;
     }
@@ -234,6 +241,7 @@
     if (a === "retry") return render(true);
     if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
     if (["del", "remove", "unsettle", "settle"].includes(a) && !confirm(a === "settle" ? "Mark " + money(+b.dataset.amt) + " as paid?" : "Are you sure?")) return;
+    if (a === "settle") closeSheet();
     if (a === "delgroup") {
       var dg = D.groups.find(function (x) { return x.id === id; });
       if (!confirm("Delete \"" + dg.name + "\" for every member? All its expenses and settlements will be erased. This cannot be undone." +
@@ -257,7 +265,7 @@
       }
     } catch (e) { toast(e.message, true); b.disabled = false; }
   });
-  addEventListener("hashchange", function () { render(true); });
+  addEventListener("hashchange", function () { closeSheet(); render(true); });
   sb.auth.onAuthStateChange(function (event, session) {
     var before = me && me.id; me = session && session.user;
     if (event === "PASSWORD_RECOVERY") recovering = true;
