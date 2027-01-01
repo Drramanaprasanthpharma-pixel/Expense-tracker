@@ -57,106 +57,44 @@ jobs:
           grep -q 'targetSdkVersion = 36' android/variables.gradle
 
           python3 - <<'PY'
-          import os, re
+          import os
           from pathlib import Path
           p = Path("android/app/build.gradle")
-          s = p.read_text()
-          s, vc = re.subn(r'(?m)^\s*versionCode\s+\d+\s*
-          if "signingConfigs {" not in s:
-              s = s.replace("android {", """android {
-              signingConfigs {
-                  release {
-                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                  }
-              }""", 1)
-          else:
-              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
-          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
-          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
-          if n != 1:
-              raise SystemExit("Could not find generated release buildTypes block")
-          p.write_text(s)
-          PY
-
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
-          cd android
-          ./gradlew --no-daemon clean bundleRelease
-          cd ../..
-          AAB="mobile/android/app/build/outputs/bundle/release/app-release.aab"
-          test -s "$AAB"
-          unzip -t "$AAB" >/dev/null
-          jarsigner -verify -verbose -certs "$AAB" >/dev/null
-          mkdir -p mobile/artifacts
-          cp "$AAB" mobile/artifacts/expense-tracker-release.aab
-          rm -f "$UPLOAD_KEYSTORE_PATH"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: expense-tracker-play-aab
-          path: mobile/artifacts/*
-          if-no-files-found: error
-          retention-days: 14
-, '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
-          s, vn = re.subn(r'(?m)^\s*versionName\s+"[^"]+"\s*
-          if "signingConfigs {" not in s:
-              s = s.replace("android {", """android {
-              signingConfigs {
-                  release {
-                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                  }
-              }""", 1)
-          else:
-              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
-          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
-          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
-          if n != 1:
-              raise SystemExit("Could not find generated release buildTypes block")
-          p.write_text(s)
-          PY
-
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
-          cd android
-          ./gradlew --no-daemon clean bundleRelease
-          cd ../..
-          AAB="mobile/android/app/build/outputs/bundle/release/app-release.aab"
-          test -s "$AAB"
-          unzip -t "$AAB" >/dev/null
-          jarsigner -verify -verbose -certs "$AAB" >/dev/null
-          mkdir -p mobile/artifacts
-          cp "$AAB" mobile/artifacts/expense-tracker-release.aab
-          rm -f "$UPLOAD_KEYSTORE_PATH"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: expense-tracker-play-aab
-          path: mobile/artifacts/*
-          if-no-files-found: error
-          retention-days: 14
-, '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"', s, count=1)
-          if vc != 1 or vn != 1:
+          lines = p.read_text().splitlines()
+          found_code = found_name = False
+          for i, line in enumerate(lines):
+              if line.strip().startswith("versionCode "):
+                  lines[i] = "        versionCode " + os.environ["VERSION_CODE"]
+                  found_code = True
+              elif line.strip().startswith("versionName "):
+                  lines[i] = '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"'
+                  found_name = True
+          if not found_code or not found_name:
               raise SystemExit("Could not safely set Android versionCode/versionName")
-
-          if "signingConfigs {" not in s:
-              s = s.replace("android {", """android {
-              signingConfigs {
-                  release {
-                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                  }
-              }""", 1)
-          else:
-              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
-          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
-          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
-          if n != 1:
-              raise SystemExit("Could not find generated release buildTypes block")
-          p.write_text(s)
+          if any("signingConfigs {" in line for line in lines):
+              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file")
+          android_index = next((i for i, line in enumerate(lines) if line.strip() == "android {"), None)
+          if android_index is None:
+              raise SystemExit("Could not find generated Android Gradle block")
+          signing = [
+              "    signingConfigs {",
+              "        release {",
+              '            storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))',
+              '            storePassword System.getenv("KEYSTORE_PASSWORD")',
+              '            keyAlias System.getenv("KEY_ALIAS")',
+              '            keyPassword System.getenv("KEY_PASSWORD")',
+              "        }",
+              "    }",
+          ]
+          lines[android_index + 1:android_index + 1] = signing
+          build_types = next((i for i, line in enumerate(lines) if line.strip() == "buildTypes {"), None)
+          if build_types is None:
+              raise SystemExit("Could not find generated buildTypes block")
+          release = next((i for i in range(build_types + 1, len(lines)) if lines[i].strip() == "release {"), None)
+          if release is None:
+              raise SystemExit("Could not find generated release build type")
+          lines.insert(release + 1, "            signingConfig signingConfigs.release")
+          p.write_text("\n".join(lines) + "\n")
           PY
 
           echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
@@ -169,10 +107,9 @@ jobs:
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
           mkdir -p mobile/artifacts
           cp "$AAB" mobile/artifacts/expense-tracker-release.aab
-          rm -f "$UPLOAD_KEYSTORE_PATH"
       - uses: actions/upload-artifact@v4
         with:
-          name: expense-tracker-play-aab
+          name: expense-tracker-play-assets-and-aab
           path: mobile/artifacts/*
           if-no-files-found: error
           retention-days: 14
