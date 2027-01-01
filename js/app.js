@@ -166,6 +166,8 @@
     var p = D.names[me.id];
     return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p><form data-form='profile'>" +
       field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") +
+      field("Email for expense alerts (optional)", "email", "email", p.email || "", "maxlength='254' autocomplete='email'") +
+      "<p class='mu'>Group members can see this address. Leave it empty to get no mail.</p>" +
       field("Your UPI ID (optional)", "upi_id", "text", p.upi_id || "", "placeholder='name@bank' autocomplete='off'") +
       "<p class='mu'>Friends can use this ID to open their UPI app with a settlement amount prefilled.</p><button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
   }
@@ -210,7 +212,7 @@
     profile: async function (v) {
       var upi = (v.upi_id || "").trim();
       if (upi && !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(upi)) throw new Error("Enter a valid UPI ID, e.g. name@bank");
-      ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), upi_id: upi || null }).eq("id", me.id));
+      ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), upi_id: upi || null, email: (v.email || "").trim() }).eq("id", me.id));
       return "Profile saved";
     },
     join: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_join_group", { p_code: v.code })); return "You're in the group"; },
