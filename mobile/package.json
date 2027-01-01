@@ -1,0 +1,1 @@
+{"name":"expense-tracker-android","private":true,"dependencies":{"@capacitor/core":"^8","@capacitor/android":"^8"},"devDependencies":{"@capacitor/cli":"^8"}}
