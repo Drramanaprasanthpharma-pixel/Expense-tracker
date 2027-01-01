@@ -61,8 +61,85 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s = re.sub(r'(?m)^\s*versionCode\s+\d+\s*$', '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
-          s = re.sub(r'(?m)^\s*versionName\s+"[^"]+"\s*$', '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"', s, count=1)
+          s, vc = re.subn(r'(?m)^\s*versionCode\s+\d+\s*
+          if "signingConfigs {" not in s:
+              s = s.replace("android {", """android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }""", 1)
+          else:
+              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
+          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
+          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
+          if n != 1:
+              raise SystemExit("Could not find generated release buildTypes block")
+          p.write_text(s)
+          PY
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
+          cd android
+          ./gradlew --no-daemon clean bundleRelease
+          cd ../..
+          AAB="mobile/android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          mkdir -p mobile/artifacts
+          cp "$AAB" mobile/artifacts/expense-tracker-release.aab
+          rm -f "$UPLOAD_KEYSTORE_PATH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expense-tracker-play-aab
+          path: mobile/artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+, '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
+          s, vn = re.subn(r'(?m)^\s*versionName\s+"[^"]+"\s*
+          if "signingConfigs {" not in s:
+              s = s.replace("android {", """android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }""", 1)
+          else:
+              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
+          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
+          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
+          if n != 1:
+              raise SystemExit("Could not find generated release buildTypes block")
+          p.write_text(s)
+          PY
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
+          cd android
+          ./gradlew --no-daemon clean bundleRelease
+          cd ../..
+          AAB="mobile/android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          mkdir -p mobile/artifacts
+          cp "$AAB" mobile/artifacts/expense-tracker-release.aab
+          rm -f "$UPLOAD_KEYSTORE_PATH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expense-tracker-play-aab
+          path: mobile/artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+, '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"', s, count=1)
+          if vc != 1 or vn != 1:
+              raise SystemExit("Could not safely set Android versionCode/versionName")
+
           if "signingConfigs {" not in s:
               s = s.replace("android {", """android {
               signingConfigs {
