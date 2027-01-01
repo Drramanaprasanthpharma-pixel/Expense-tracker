@@ -26,6 +26,7 @@ jobs:
           UPLOAD_KEYSTORE_PATH: ${{ github.workspace }}/upload-key.jks
         run: |
           set -euo pipefail
+          trap 'rm -f "$UPLOAD_KEYSTORE_PATH"' EXIT
           for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing GitHub Actions secret: $name"
@@ -52,6 +53,7 @@ jobs:
           test -f android/variables.gradle || { echo "::error::Capacitor Android variables.gradle not found"; exit 1; }
           sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 36/' android/variables.gradle
           sed -i -E 's/targetSdkVersion = [0-9]+/targetSdkVersion = 36/' android/variables.gradle
+          grep -q 'compileSdkVersion = 36' android/variables.gradle
           grep -q 'targetSdkVersion = 36' android/variables.gradle
 
           python3 - <<'PY'
