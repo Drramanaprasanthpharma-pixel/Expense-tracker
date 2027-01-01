@@ -40,6 +40,8 @@ jobs:
           cp -r ../index.html ../css ../js ../privacy.html ../delete-account.html www/
           cp -r ../assets assets
           npm install --no-audit --no-fund
+          node ../tests/settlements.test.js
+          node --check ../js/app.js
           npx cap add android
 
           for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
