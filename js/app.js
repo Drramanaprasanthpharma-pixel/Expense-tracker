@@ -86,7 +86,8 @@
   function groupsPage() {
     return "<h3>My Groups</h3>" + invites() + list(D.groups.map(function (g) {
       return "<a href='#group/" + g.id + "' style='color:inherit;text-decoration:none'>" + row("<b>" + esc(g.name) + "</b><div class='mu'>Members: " + g.members.length + "</div>", "Open") + "</a>";
-    }), "You're not in a group yet. Create one, or ask a friend to invite you.") +
+    }), "You're not in a group yet. Create one, or join with a code from a friend.") +
+      card("<form data-form='join'>" + field("Join code", "code", "text", "", "required minlength='8' maxlength='8' autocapitalize='characters' autocomplete='off' placeholder='8-character code'") + "<button class='btn'>Join group</button></form>") +
       card("<form data-form='group'>" + field("New group name", "name", "text", "", "required minlength='2' maxlength='60'") + "<button class='btn'>Create group</button></form>");
   }
   function expenseForm(g, e) {
@@ -105,7 +106,8 @@
   }
   function groupPage(g, tab, editId) {
     var admin = g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; });
-    var h = "<h3>" + esc(g.name) + "</h3><p class='mu'>Group ID <span class='code'>" + g.group_code + "</span></p><div class='chips'>" +
+    var h = "<h3>" + esc(g.name) + "</h3>" + card("<b>Join code</b><p><span class='code'>" + g.group_code + "</span> " + btn("copycode", g.group_code, "Copy code") +
+      (admin ? " " + btn("newcode", g.id, "New code") : "") + "</p><p class='mu'>Anyone with this code can join the group and see its expenses and members' phone numbers.</p>") + "<div class='chips'>" +
       [["", "Details"], ["expenses", "Expenses"], ["members", "Members"], ["settlements", "Settlements"]].map(function (t) {
         return "<a class='ghost' style='" + (t[0] === tab ? "border-color:var(--ac)" : "") + "' href='#group/" + g.id + "/" + t[0] + "'>" + t[1] + "</a>";
       }).join("") + "</div>";
@@ -176,6 +178,7 @@
       ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), upi_id: upi || null }).eq("id", me.id));
       return "Profile saved";
     },
+    join: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_join_group", { p_code: v.code })); return "You're in the group"; },
     group: async function (v) { location.hash = "group/" + ok(await sb.rpc("ga_create_group", { p_name: v.name })) + "/members"; },
     invite: async function (v, f, gid) { ok(await sb.rpc("ga_invite_member", { p_group: gid, p_who: v.who })); return "Invitation sent"; },
     expense: async function (v, f, gid) {
@@ -209,6 +212,12 @@
       catch (e) { toast("Copy this UPI ID: " + id); }
       return;
     }
+    if (a === "copycode") {
+      try { await navigator.clipboard.writeText(id); toast("Join code copied"); }
+      catch (e) { toast("Copy this code: " + id); }
+      return;
+    }
+    if (a === "newcode" && !confirm("Create a new join code? The old code will stop working.")) return;
     if (a === "mode") { authMode = id; return render(); }
     if (a === "retry") return render(true);
     if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
@@ -225,6 +234,7 @@
         var r = a === "del" ? sb.from("ga_group_expenses").delete().eq("id", id) :
           a === "unsettle" ? sb.from("ga_settlements").delete().eq("id", id) :
           a === "delgroup" ? sb.rpc("ga_delete_group", { p_group: id }) :
+          a === "newcode" ? sb.rpc("ga_new_code", { p_group: id }) :
           a === "remove" ? sb.rpc("ga_remove_member", { p_group: gid, p_user: id }) :
           a === "settle" ? sb.rpc("ga_settle", { p_group: b.dataset.g, p_from: b.dataset.from, p_to: b.dataset.to, p_amount: +b.dataset.amt / 100 }) :
           sb.rpc("ga_answer_invite", { p_id: id, p_accept: a === "accept" });
