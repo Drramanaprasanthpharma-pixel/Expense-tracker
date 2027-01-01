@@ -1,26 +1,33 @@
 # Expense Tracker — Group Expenses
 
-A responsive, group-only expense tracker using Supabase Auth and Postgres.
+Responsive group-expense application built with HTML, CSS, JavaScript and Supabase.
 
-## Safe installation in the existing Supabase project
+## Current authentication
+The current browser app uses Supabase phone-number/password authentication (international phone format) as implemented in `js/app.js`. Older email-code modules and tests remain in the repository and are not the active browser login flow. Configure Supabase phone authentication and the required SMS provider before relying on registration in production. Do not enable a second login mode until its UI, database profile handling and tests are aligned.
 
-This version uses namespaced `ga_*` tables and `ga_*` RPC functions in the `public` schema. It does **not** rename, drop, or overwrite the existing `profiles`, `groups`, `group_members`, `group_expenses`, `expense_splits`, `settlements`, legacy `et_*` tables, existing auth triggers, or existing functions.
+## Existing data and migrations
+The group application uses namespaced `ga_*` tables and RPC functions in the `public` schema. Review and back up the Supabase project before applying migrations. Do not run old setup scripts blindly against a project that contains other apps. The migration history includes earlier `et_*` tables; these are separate from the active `ga_*` group app.
 
-1. Back up the Supabase project.
-2. In Supabase SQL Editor, run `supabase/migrations/202612280001_group_expenses.sql` once.
-   Then run the later files in `supabase/migrations/` dated `20261230…` and `202701010001_join_code.sql`, if not already run.
-3. In Authentication → Providers, enable Email/password.
-4. In Authentication → URL Configuration, add the deployed site URL and `http://localhost:3000` as redirect URLs.
-5. Deploy this repository to Vercel, or run `npx serve`.
+## Web app
+Deploy the repository's root `index.html` and its `css/` and `js/` directories to your static host. Configure `js/config.js` with the Supabase project URL and publishable key only. Never put a Supabase secret/service-role key in browser code.
 
-The migration creates a separate group-app data set (`ga_profiles`, `ga_groups`, `ga_group_members`, `ga_group_invitations`, `ga_group_expenses`, `ga_expense_splits`, `ga_settlements`). It creates its own auth profile/email triggers and does not modify other applications' triggers. Existing Auth users receive a profile row automatically. Existing email-code users can use **Forgot password?** to set a password, then update their name under Profile.
-
-## Data note
-
-This app starts with an empty group workspace. It does not import the previous `et_rows` history. The legacy records remain in the existing legacy table and are not touched by this migration.
-
-## Test
+## Android wrapper
+The `release/android-hardening` work adds Capacitor scaffolding. Run:
 
 ```bash
-node tests/settlements.test.js
+npm install
+npm run android:prepare
+npx cap add android
+npx cap sync android
+npx cap open android
 ```
+
+The Android project is generated locally. CI currently builds a **debug** AAB for engineering checks; it is not a Play Store production-signed artifact. See `ANDROID_RELEASE.md` for remaining release work.
+
+## Tests
+
+```bash
+npm test
+```
+
+Some legacy tests may expose drift between the older email-code sync client and the active group app; treat failures as blockers rather than skipping them.
