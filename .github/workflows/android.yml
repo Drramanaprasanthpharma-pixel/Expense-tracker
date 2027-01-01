@@ -1,29 +1,90 @@
 name: Android bundle
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - name: Build
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build and sign Android App Bundle
         working-directory: mobile
-        run: |
-          mkdir www && cp -r ../index.html ../css ../js ../privacy.html ../delete-account.html www/
-          npm install
-          npx cap add android
-          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          cd android && ./gradlew bundleRelease
-      - name: Sign
         env:
-          KS: ${{ secrets.KEYSTORE_BASE64 }}
-          PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          UPLOAD_KEYSTORE_PATH: ${{ github.workspace }}/upload-key.jks
         run: |
-          test -n "$KS" || { echo "Add KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets"; exit 1; }
-          echo "$KS" | base64 -d > upload.jks
-          jarsigner -keystore upload.jks -storepass "$PW" -signedjar app.aab mobile/android/app/build/outputs/bundle/release/app-release.aab upload
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+          mkdir -p www
+          cp -r ../index.html ../css ../js ../privacy.html ../delete-account.html www/
+          npm install --no-audit --no-fund
+          npx cap add android
+
+          test -f android/variables.gradle || { echo "::error::Capacitor Android variables.gradle not found"; exit 1; }
+          sed -i -E 's/compileSdkVersion = [0-9]+/compileSdkVersion = 36/' android/variables.gradle
+          sed -i -E 's/targetSdkVersion = [0-9]+/targetSdkVersion = 36/' android/variables.gradle
+          grep -q 'targetSdkVersion = 36' android/variables.gradle
+
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s = re.sub(r'(?m)^\\s*versionCode\\s+\\d+\\s*$', '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
+          s = re.sub(r'(?m)^\\s*versionName\\s+"[^"]+"\\s*$', '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"', s, count=1)
+          if "signingConfigs {" not in s:
+              s = s.replace("android {", """android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("UPLOAD_KEYSTORE_PATH"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }""", 1)
+          else:
+              raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
+          pattern = r'(buildTypes\\s*\\{\\s*release\\s*\\{)'
+          s, n = re.subn(pattern, r'\\1\\n            signingConfig signingConfigs.release', s, count=1)
+          if n != 1:
+              raise SystemExit("Could not find generated release buildTypes block")
+          p.write_text(s)
+          PY
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$UPLOAD_KEYSTORE_PATH"
+          cd android
+          ./gradlew --no-daemon clean bundleRelease
+          cd ../..
+          AAB="mobile/android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+          mkdir -p artifacts
+          cp "$AAB" artifacts/expense-tracker-release.aab
+          rm -f "$UPLOAD_KEYSTORE_PATH"
       - uses: actions/upload-artifact@v4
-        with: { name: playstore-aab, path: app.aab }
+        with:
+          name: expense-tracker-play-aab
+          path: mobile/artifacts/expense-tracker-release.aab
+          if-no-files-found: error
+          retention-days: 14
