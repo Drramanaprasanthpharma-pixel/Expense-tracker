@@ -9,7 +9,7 @@ Run **Actions → Android bundle → Run workflow** after configuring these repo
 - `KEY_ALIAS`: upload key alias.
 - `KEY_PASSWORD`: upload key password.
 
-The workflow generates the Capacitor Android project, pins compile/target SDK to API 36, applies a monotonically increasing GitHub run-number version code, configures Gradle release signing, verifies the signed AAB, and uploads the bundle as a short-retention artifact.
+The workflow generates the Capacitor Android project, creates Android launcher icons plus 512 × 512 store-icon and 1024 × 500 feature-graphic PNGs from the checked-in SVG sources, pins compile/target SDK to API 36, applies a monotonically increasing GitHub run-number version code, configures Gradle release signing, verifies the signed AAB, and uploads the AAB and listing graphics as a short-retention artifact.
 
 Use a dedicated upload key. Enroll in Play App Signing in Play Console; do not use the Play app-signing private key as the CI upload key. Back up the upload keystore and passwords securely.
 
