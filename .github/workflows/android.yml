@@ -48,7 +48,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s = re.sub(r'(?m)^\s*versionCode\s+\\d+\s*$', '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
+          s = re.sub(r'(?m)^\s*versionCode\s+\d+\s*$', '        versionCode ' + os.environ["VERSION_CODE"], s, count=1)
           s = re.sub(r'(?m)^\s*versionName\s+"[^"]+"\s*$', '        versionName "1.0.' + os.environ["VERSION_CODE"] + '"', s, count=1)
           if "signingConfigs {" not in s:
               s = s.replace("android {", """android {
@@ -62,8 +62,8 @@ jobs:
               }""", 1)
           else:
               raise SystemExit("Unexpected existing signingConfigs block; review generated Gradle file rather than overwriting it")
-          pattern = r'(buildTypes\s*\\{\s*release\s*\\{)'
-          s, n = re.subn(pattern, r'\1\\n            signingConfig signingConfigs.release', s, count=1)
+          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
+          s, n = re.subn(pattern, r'\1\n            signingConfig signingConfigs.release', s, count=1)
           if n != 1:
               raise SystemExit("Could not find generated release buildTypes block")
           p.write_text(s)
