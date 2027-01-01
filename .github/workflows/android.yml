@@ -46,7 +46,9 @@ jobs:
             set -- $spec
             mkdir -p "android/app/src/main/res/mipmap-$1"
             rsvg-convert -w "$2" -h "$2" assets/play-store-icon.svg > "android/app/src/main/res/mipmap-$1/ic_launcher.png"
+            cp "android/app/src/main/res/mipmap-$1/ic_launcher.png" "android/app/src/main/res/mipmap-$1/ic_launcher_round.png"
           done
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           rsvg-convert -w 512 -h 512 assets/play-store-icon.svg > artifacts/play-store-icon.png
           rsvg-convert -w 1024 -h 500 assets/play-store-feature-graphic.svg > artifacts/play-store-feature-graphic.png
 
