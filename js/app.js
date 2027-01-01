@@ -65,14 +65,22 @@
     document.body.insertAdjacentHTML("beforeend", "<div class='ov' id='sheet'><div class='mod' role='dialog' aria-modal='true' aria-label='Pay'>" +
       "<div class='sec'><h3>Pay " + esc(to.full_name || "friend") + "</h3><button data-act='close'>Close</button></div><p class='mu'>" + esc(g.name) + "</p>" +
       field("Amount (₹)", "amt", "number", (+d.amt / 100).toFixed(2), "id='pamt' min='1' step='0.01' inputmode='decimal'") +
-      field("Friend's UPI ID", "vpa", "text", to.upi_id || "", "id='pvpa' placeholder='name@bank' autocomplete='off' autocapitalize='none'") +
-      "<div class='apps'>" + Object.keys(APPS).map(function (k) { return "<button class='ghost' data-act='upi' data-id='" + k + "' data-name='" + esc(to.full_name || "Friend") + "' data-note='" + esc(g.name) + "'>" + APPS[k][0] + "</button>"; }).join("") + "</div>" +
-      (mobile ? "<p class='mu'>No UPI ID? " + btn("copyno", mobile[1], "Copy " + mobile[1], "ic lnk") + " and pay to that number inside your UPI app.</p>" : "") +
+      "<p class='mu'>" + (to.upi_id ? "Paying to " + esc(to.upi_id) + ". The amount fills in for you." :
+        mobile ? "Tap your app. " + mobile[1] + " is copied: paste it in the app's pay-to-phone box and enter the amount." :
+        "This friend has no UPI ID or mobile number saved. Ask them to add a UPI ID in Profile.") + "</p>" +
+      (to.upi_id || mobile ? "<div class='apps'>" + Object.keys(APPS).filter(function (k) { return to.upi_id || k !== "any"; }).map(function (k) {
+        return "<button class='ghost' data-act='upi' data-id='" + k + "' data-vpa='" + esc(to.upi_id || "") + "' data-phone='" + (mobile ? mobile[1] : "") + "' data-name='" + esc(to.full_name || "Friend") + "' data-note='" + esc(g.name) + "'>" + APPS[k][0] + "</button>";
+      }).join("") + "</div>" : "") +
       "<button class='btn full' data-act='settle' data-g='" + d.g + "' data-from='" + d.from + "' data-to='" + d.to + "' data-amt='" + d.amt + "' id='pdone'>I've paid, mark settled</button></div></div>");
   }
   function openUpi(b) {
-    var vpa = $("#pvpa").value.trim(), amt = +$("#pamt").value;
-    if (!/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(vpa)) return toast("Enter your friend's UPI ID, like name@bank", true);
+    var vpa = b.dataset.vpa, amt = +$("#pamt").value;
+    if (!vpa) { // phone only: copy the number and open the app
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.phone).catch(function () {});
+      toast("Number " + b.dataset.phone + " copied");
+      location.href = APPS[b.dataset.id][1].split("//")[0] + "//";
+      return;
+    }
     if (!(amt >= 1)) return toast("Enter an amount of at least ₹1", true);
     location.href = APPS[b.dataset.id][1] + "?pa=" + encodeURIComponent(vpa) + "&pn=" + encodeURIComponent(b.dataset.name) +
       "&am=" + amt.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent("Settlement - " + b.dataset.note);
@@ -226,11 +234,6 @@
     if (a === "pay") return paySheet(b.dataset);
     if (a === "close") return closeSheet();
     if (a === "upi") return openUpi(b);
-    if (a === "copyno") {
-      try { await navigator.clipboard.writeText(id); toast("Number copied"); }
-      catch (e) { toast("Enter this number: " + id); }
-      return;
-    }
     if (a === "copycode") {
       try { await navigator.clipboard.writeText(id); toast("Join code copied"); }
       catch (e) { toast("Copy this code: " + id); }
