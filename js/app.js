@@ -167,7 +167,7 @@
     return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p><form data-form='profile'>" +
       field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") +
       field("Your UPI ID (optional)", "upi_id", "text", p.upi_id || "", "placeholder='name@bank' autocomplete='off'") +
-      "<p class='mu'>Friends can use this ID to open their UPI app with a settlement amount prefilled.</p><button class='btn'>Save profile</button></form>") + btn("logout", "", "Log out");
+      "<p class='mu'>Friends can use this ID to open their UPI app with a settlement amount prefilled.</p><button class='btn'>Save profile</button></form>") + btn("deleteaccount", "", "Delete account", "ghost") + btn("logout", "", "Log out");
   }
   function authPage() {
     var m = authMode, title = { login: "Log in", register: "Create account" }[m];
@@ -263,6 +263,16 @@
     }
     b.disabled = true;
     try {
+      if (a === "deleteaccount") {
+        var answer = prompt("To permanently delete your account, type DELETE. Your profile and authentication account will be removed. Group expense and settlement history may remain de-identified for other members.");
+        if (answer !== "DELETE") { b.disabled = false; return; }
+        var deletion = await sb.functions.invoke("delete-account", { body: { confirmation: "DELETE" } });
+        if (deletion.error) throw deletion.error;
+        await sb.auth.signOut({ scope: "local" });
+        me = null; D = null; location.hash = "";
+        toast("Your account deletion request has been completed.");
+        return render(true);
+      }
       if (a === "logout") ok(await sb.auth.signOut());
       else {
         var r = a === "del" ? sb.from("ga_group_expenses").delete().eq("id", id) :
