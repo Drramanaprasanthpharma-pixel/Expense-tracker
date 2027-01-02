@@ -163,6 +163,8 @@
         field("New email address", "new_email", "email", "", "required maxlength='254' autocomplete='email'") +
         "<p class='mu'>Supabase will send a confirmation email. Your account keeps its current email until the new address is verified.</p>" +
         "<button class='btn'>Send confirmation email</button></form>") +
+      card("<h3>Email expense report</h3><p class='mu'>Generate a PDF of your group expenses, your shares, settlements and balance summary, and email it to your verified account address.</p>" +
+        "<button class='btn full' data-act='report'>Send my PDF expense report</button><p class='mu'>Reports are sent only when you request them.</p>") +
       btn("deleteaccount", "", "Delete account", "ghost") + btn("logout", "", "Log out");
   }
   function authPage() {
@@ -243,6 +245,21 @@
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
     if (a === "go") { location.hash = id; return; }
+    if (a === "report") {
+      b.disabled = true;
+      b.textContent = "Preparing PDF and sending…";
+      try {
+        var report = await sb.functions.invoke("email-expense-report");
+        if (report.error) throw report.error;
+        toast("Expense report sent to " + ((report.data && report.data.email) || "your email") + ".");
+      } catch (e) {
+        toast(e.message || "Could not send the expense report. Please try again.", true);
+      } finally {
+        b.disabled = false;
+        b.textContent = "Send my PDF expense report";
+      }
+      return;
+    }
     if (a === "pay") return paySheet(b.dataset);
     if (a === "close") return closeSheet();
     if (a === "upi") return openUpi(b);
