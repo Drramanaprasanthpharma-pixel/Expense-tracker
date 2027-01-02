@@ -191,13 +191,13 @@
   }
   var forms = {
     login: async function (v) {
-      var phone = v.phone.replace(/[\\s()-]/g, "");
-      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
+      var phone = v.phone.replace(/[\s()-]/g, "");
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
       ok(await sb.auth.signInWithPassword({ phone: phone, password: v.password }));
     },
     register: async function (v) {
-      var phone = v.phone.replace(/[\\s()-]/g, "");
-      if (!/^\\+[1-9]\\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
+      var phone = v.phone.replace(/[\s()-]/g, "");
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error("Enter phone in international format, e.g. +919876543210");
       ok(await sb.auth.signUp({ phone: phone, password: v.password, options: { data: { full_name: v.full_name.trim() } } }));
       return "Account created. You can now log in with your phone number and secret code.";
     },
