@@ -42,18 +42,20 @@
   var list = function (rows, empty) { return rows.length ? rows.join("") : "<div class='empty'>" + empty + "</div>"; };
   var row = function (l, r) { return card("<div class='tx'><div>" + l + "</div><div class='amt'>" + r + "</div></div>"); };
   var btn = function (act, id, text, cls) { return "<button class='" + (cls || "ghost") + "' data-act='" + act + "' data-id='" + esc(id) + "'>" + text + "</button>"; };
+  var av = function (id) { return "<span class='av' aria-hidden='true'>" + esc(((D.names[id] || {}).full_name || "?").charAt(0).toUpperCase()) + "</span>"; };
+  var figs = function (a) { return "<div class='figs'>" + a.map(function (f) { return "<div>" + f[0] + "<b class='" + (f[2] || "") + "'>" + f[1] + "</b></div>"; }).join("") + "</div>"; };
   var expRow = function (g, e, edit) {
     var can = edit && (e.created_by === me.id || g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; }));
-    return row("<b>" + esc(e.description) + "</b><div class='mu'>" + esc(e.category) + ", " + esc(e.spent_on) + ". Paid by " + name(e.paid_by) + (edit ? "" : " in " + esc(g.name)) + "</div>",
+    return row("<b>" + esc(e.description) + "</b><div class='mu'>" + esc(e.category) + ", " + esc(new Date(e.spent_on + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })) + ". Paid by " + name(e.paid_by) + (edit ? "" : " in " + esc(g.name)) + "</div>" + (edit && e.expense_splits.length ? "<div class='mu'>Shares: " + e.expense_splits.map(function (s) { return name(s.user_id) + " " + money(P(s.share)); }).join(", ") + "</div>" : ""),
       money(P(e.amount)) + (can ? "<br>" + btn("edit", e.id, "Edit", "ic") + btn("del", e.id, "Delete", "ic") : ""));
   };
   var payRow = function (g, p) {
     var mine = p.from === me.id, due = p.to === me.id;
     var data = " data-g='" + g.id + "' data-from='" + p.from + "' data-to='" + p.to + "' data-amt='" + p.amountP + "'";
-    return card("<span class='tag " + (mine ? "neg" : due ? "pos" : "mu") + "'>" + (mine ? "To pay" : due ? "To receive" : "Pending") + "</span>" +
-      "<div class='tx'><div><b>" + name(p.from) + " → " + name(p.to) + "</b><div class='mu'>" + esc(g.name) + "</div></div><div class='amt big'>" + money(p.amountP) + "</div></div>" +
+    return "<div class='card pay " + (mine ? "out" : due ? "in" : "") + "'><span class='tag " + (mine ? "neg" : due ? "pos" : "mu") + "'>" + (mine ? "You need to pay" : due ? "You will receive" : "Pending") + "</span>" +
+      "<div class='tx'><div class='who'>" + av(mine ? p.to : p.from) + "<div><b>" + name(p.from) + " → " + name(p.to) + "</b><div class='mu'>" + esc(g.name) + "</div></div></div><div class='amt big " + (mine ? "neg" : due ? "pos" : "") + "'>" + money(p.amountP) + "</div></div>" +
       (mine || due ? "<div class='row acts'>" + (mine ? "<button class='btn' data-act='pay'" + data + ">Pay " + money(p.amountP) + "</button>" : "") +
-        "<button class='ghost' data-act='settle'" + data + ">Mark settled</button></div>" : ""));
+        "<button class='ghost' data-act='settle'" + data + ">Mark as settled</button></div>" : "") + "</div>";
   };
   var APPS = { gpay: ["Google Pay", "tez://upi/pay"], phonepe: ["PhonePe", "phonepe://pay"], paytm: ["Paytm", "paytmmp://pay"], any: ["Other UPI app", "upi://pay"] };
   function closeSheet() { var o = $("#sheet"); if (o) o.remove(); }
@@ -103,14 +105,19 @@
       g.pay.forEach(function (p) { if (p.from === me.id || p.to === me.id) pend.push(payRow(g, p)); });
     });
     recent.sort(function (a, b) { return b[1].spent_on.localeCompare(a[1].spent_on); });
-    return invites() + "<div class='grid2'>" + stat("To pay", money(owe), "neg") + stat("To receive", money(owed), "pos") + stat("Groups", D.groups.length) + stat("Group members", Object.keys(people).length) +
-      stat("Total group expenses", money(total)) + stat("You paid", money(paid)) +
-      "</div><h3>Pending settlements</h3>" + list(pend, "Nothing to settle.") +
+    var hour = new Date().getHours(), first = String((D.names[me.id] || {}).full_name || "").split(" ")[0];
+    return "<div class='top'><div><h2>Good " + (hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening") + "!</h2><div class='mu'>" + esc(first) + "</div></div><a href='#profile' aria-label='Profile'>" + av(me.id) + "</a></div>" + invites() +
+      "<div class='money'><div><span>↓ You will receive</span><b>" + money(owed) + "</b></div><div><span>↑ You need to pay</span><b>" + money(owe) + "</b></div></div>" +
+      (owed + owe ? "<div class='split' aria-hidden='true'><i style='flex:" + owed + "'></i><i style='flex:" + owe + "'></i></div>" : "") +
+      "<div class='grid2'>" + stat("🧾 Total group expenses", money(total)) + stat("💳 Your contribution", money(paid)) + stat("👥 Total groups", D.groups.length) + stat("🙂 Group members", Object.keys(people).length) +
+      "</div><h3>Pending settlements</h3>" + list(pend, "🎉 All settled. Nothing is pending.") +
       "<h3>Recent transactions</h3>" + list(recent.slice(0, 8).map(function (x) { return expRow(x[0], x[1]); }), "No expenses yet. Open My Groups to add one.");
   }
   function groupsPage() {
-    return "<h3>My Groups</h3>" + invites() + list(D.groups.map(function (g) {
-      return "<a href='#group/" + g.id + "' style='color:inherit;text-decoration:none'>" + row("<b>" + esc(g.name) + "</b><div class='mu'>Members: " + g.members.length + "</div>", "Open") + "</a>";
+    return "<div class='sec'><h3>My Groups</h3><button class='btn' style='color:#fff;padding:10px 16px' data-act='newgroup'>+ Add group</button></div>" + invites() + list(D.groups.map(function (g) {
+      var b = g.bal[me.id], total = g.exps.reduce(function (n, e) { return n + P(e.amount); }, 0), c = b.balance < 0 ? "neg" : b.balance > 0 ? "pos" : "";
+      return "<a href='#group/" + g.id + "' style='color:inherit;text-decoration:none'>" + card("<div class='tx'><div class='who'><span class='av'>" + esc(g.name.charAt(0).toUpperCase()) + "</span><div><b>" + esc(g.name) + "</b><div class='mu'>Members: " + g.members.length + "</div></div></div><span class='amt " + c + "'>" + (c === "neg" ? "You owe" : c ? "You get back" : "Settled") + "</span></div>" +
+        figs([["Total expenses", money(total)], ["You paid", money(b.paid)], ["Your balance", money(b.balance), c]])) + "</a>";
     }), "You're not in a group yet. Create one, or join with a code from a friend.") +
       card("<form data-form='join'>" + field("Join code", "code", "text", "", "required minlength='8' maxlength='8' autocapitalize='characters' autocomplete='off' placeholder='8-character code'") + "<button class='btn'>Join group</button></form>") +
       card("<form data-form='group'>" + field("New group name", "name", "text", "", "required minlength='2' maxlength='60'") + "<button class='btn'>Create group</button></form>");
@@ -131,7 +138,7 @@
   }
   function groupPage(g, tab, editId) {
     var admin = g.members.some(function (m) { return m.user_id === me.id && m.role === "admin"; });
-    var h = "<h3>" + esc(g.name) + "</h3>" + card("<b>Join code</b><p><span class='code'>" + g.group_code + "</span> " + btn("copycode", g.group_code, "Copy code") +
+    var h = "<div class='sec'><h3>" + esc(g.name) + "</h3><a href='#group/" + g.id + "/expenses'>+ Add expense</a></div>" + card("<b>Join code</b><p><span class='code'>" + g.group_code + "</span> " + btn("copycode", g.group_code, "Copy code") +
       (admin ? " " + btn("newcode", g.id, "New code") : "") + "</p><p class='mu'>Anyone with this code can join the group and see its expenses and members' phone numbers.</p>") + "<div class='chips tabs'>" +
       [["", "Details"], ["expenses", "Expenses"], ["members", "Members"], ["settlements", "Settlements"]].map(function (t) {
         return "<a class='ghost' " + (t[0] === tab ? "aria-current='page'" : "") + " href='#group/" + g.id + "/" + t[0] + "'>" + t[1] + "</a>";
@@ -154,7 +161,7 @@
   }
   function profilePage() {
     var p = D.names[me.id], currentEmail = (me.email || "").toLowerCase();
-    return "<h3>Profile</h3>" + card("<p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p>" +
+    return "<h3>Profile</h3>" + card("<div class='who'>" + av(me.id) + "<b>" + esc(p.full_name) + "</b></div><p>Your User ID <span class='code'>" + p.user_code + "</span></p><p class='mu'>Phone: " + esc(p.phone || me.phone || "") + "</p>" +
       "<p class='mu'>Current email: <b>" + esc(currentEmail || "No email set") + "</b></p><form data-form='profile'>" +
       field("Full name", "full_name", "text", p.full_name, "required minlength='2' maxlength='60'") +
       field("Your UPI ID (optional)", "upi_id", "text", p.upi_id || "", "placeholder='name@bank' autocomplete='off'") +
@@ -165,7 +172,7 @@
         "<button class='btn'>Send confirmation email</button></form>") +
       card("<h3>Email expense report</h3><p class='mu'>Email a text summary of your group expenses, shares, settlements and balance to your verified account address.</p>" +
         "<button class='btn full' data-act='report'>Send my expense report</button><p class='mu'>Reports are sent only when you request them.</p>") +
-      btn("deleteaccount", "", "Delete account", "ghost") + btn("logout", "", "Log out");
+      card("<h3>Privacy</h3><p><a class='lnk' href='privacy.html'>Read the privacy policy</a></p>") + "<div class='row'>" + btn("logout", "", "Log out") + btn("deleteaccount", "", "Delete account", "ghost neg") + "</div>";
   }
   function authPage() {
     var m = authMode, title = { login: "Log in", register: "Create account" }[m];
@@ -181,8 +188,8 @@
     $("#app").className = gate ? "gate" : "";
     if (gate) { view.innerHTML = authPage(); return; }
     var h = location.hash.slice(1).split("/");
-    $("#nav").innerHTML = [["", "🏠", "Dashboard"], ["groups", "👥", "My Groups"], ["profile", "👤", "Profile"]].map(function (n) {
-      return "<button data-act='go' data-id='" + n[0] + "' class='" + ((h[0] === "group" ? "groups" : h[0]) === n[0] ? "on" : "") + "'><span>" + n[1] + "</span>" + n[2] + "</button>";
+    $("#nav").innerHTML = [["", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>', "Dashboard"], ["groups", '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-8 12-8 12 0z"/><path d="M16 5a3.5 3.5 0 010 7M18 15c2 1 3 2.500 3 5"/></svg>', "My Groups"], ["profile", '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0z"/></svg>', "Profile"]].map(function (n) {
+      return "<button data-act='go' data-id='" + n[0] + "' class='" + ((h[0] === "group" ? "groups" : h[0]) === n[0] ? "on" : "") + "'>" + n[1] + n[2] + "</button>";
     }).join("");
     try {
       if (reload || !D) { view.innerHTML = "<div class='empty'>Loading…</div>"; await load(); }
@@ -286,6 +293,7 @@
     if (a === "edit") { await render(false, id); return scrollTo(0, 0); }
     if (["del", "remove", "unsettle", "settle"].includes(a) && !confirm(a === "settle" ? "Mark " + money(+b.dataset.amt) + " as paid?" : "Are you sure?")) return;
     if (a === "settle") closeSheet();
+    if (a === "newgroup") { var f = $("form[data-form='group'] input"); f.scrollIntoView({ block: "center" }); f.focus(); return; }
     if (a === "delgroup") {
       var dg = D.groups.find(function (x) { return x.id === id; });
       if (!confirm("Delete \"" + dg.name + "\" for every member? All its expenses and settlements will be erased. This cannot be undone." +
@@ -313,6 +321,7 @@
           a === "settle" ? sb.rpc("ga_settle", { p_group: b.dataset.g, p_from: b.dataset.from, p_to: b.dataset.to, p_amount: +b.dataset.amt / 100 }) :
           sb.rpc("ga_answer_invite", { p_id: id, p_accept: a === "accept" });
         ok(await r);
+        if (a === "settle") toast("✓ Marked as settled");
         if (a === "delgroup") { toast("Group deleted"); D = null; }
         if (a === "delgroup" || (a === "remove" && id === me.id)) location.hash = "groups";
         await render(true);
