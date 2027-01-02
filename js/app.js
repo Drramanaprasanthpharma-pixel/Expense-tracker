@@ -146,7 +146,7 @@
       "<h3>History</h3>" + list(g.sets.map(function (s) {
         return row(name(s.from_user) + " paid " + name(s.to_user) + "<div class='mu'>" + s.settled_on + "</div>", money(P(s.amount)) + (s.created_by === me.id ? " " + btn("unsettle", s.id, "Undo", "ic") : ""));
       }), "No settlements recorded.");
-    return h + "<div class='card'><table><tr><th>Member</th><th>Paid</th><th>Share</th><th>Balance</th></tr>" + Object.keys(g.bal).map(function (id) {
+    return h + card("<h3>Email date-specific report</h3><p class='mu'>Choose an expense date. Only expenses from that date will be included and emailed to active group members.</p><label>Expense date<input type='date' id='group-report-date' value='" + new Date().toLocaleDateString("en-CA") + "'></label><button class='btn full' data-act='groupreport' data-id='" + g.id + "'>Send report to group</button>") + "<div class='card'><table><tr><th>Member</th><th>Paid</th><th>Share</th><th>Balance</th></tr>" + Object.keys(g.bal).map(function (id) {
       var b = g.bal[id];
       return "<tr><td>" + name(id) + "</td><td>" + money(b.paid) + "</td><td>" + money(b.share) + "</td><td class='" + (b.balance < 0 ? "neg" : "pos") + "'>" + money(b.balance) + "</td></tr>";
     }).join("") + "</table></div><p class='mu'>A positive balance means the member should receive money.</p>" +
@@ -245,6 +245,15 @@
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
     if (a === "go") { location.hash = id; return; }
+    if (a === "groupreport") {
+      var reportDate = $("#group-report-date").value;
+      if (!reportDate) return toast("Choose an expense date first.", true);
+      if (!confirm("Send this group PDF for " + reportDate + " to all active members?")) return;
+      b.disabled = true; b.textContent = "Preparing and sending…";
+      try { var sent = await sb.functions.invoke("email-expense-report", { body: { group_id: id, expense_date: reportDate } }); if (sent.error) throw sent.error; toast("Report sent to " + sent.data.recipient_count + " group members."); }
+      catch (e) { toast(e.message || "Could not send group report.", true); }
+      finally { b.disabled = false; b.textContent = "Send report to group"; } return;
+    }
     if (a === "report") {
       b.disabled = true;
       b.textContent = "Preparing PDF and sending…";
