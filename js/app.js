@@ -241,6 +241,11 @@
     } catch (e) { toast(e.message, true); }
     b.disabled = false;
   });
+  // Edge Function errors carry the real message in the response body.
+  async function fnError(e, fallback) {
+    try { return (await e.context.json()).error || e.message || fallback; }
+    catch (_) { return e.message || fallback; }
+  }
   document.addEventListener("click", async function (ev) {
     var b = ev.target.closest("[data-act]"); if (!b) return;
     var a = b.dataset.act, id = b.dataset.id, gid = location.hash.split("/")[1];
@@ -251,7 +256,7 @@
       if (!confirm("Send this group PDF for " + reportDate + " to all active members?")) return;
       b.disabled = true; b.textContent = "Preparing and sending…";
       try { var sent = await sb.functions.invoke("email-expense-report", { body: { group_id: id, expense_date: reportDate } }); if (sent.error) throw sent.error; toast("Report sent to " + sent.data.recipient_count + " group members."); }
-      catch (e) { toast(e.message || "Could not send group report.", true); }
+      catch (e) { toast(await fnError(e, "Could not send group report."), true); }
       finally { b.disabled = false; b.textContent = "Send report to group"; } return;
     }
     if (a === "report") {
@@ -261,9 +266,7 @@
         var report = await sb.functions.invoke("email-expense-report");
         if (report.error) throw report.error;
         toast("Expense report sent to " + ((report.data && report.data.email) || "your email") + ".");
-      } catch (e) {
-        toast(e.message || "Could not send the expense report. Please try again.", true);
-      } finally {
+      } catch (e) { toast(await fnError(e, "Could not send the expense report. Please try again."), true); } finally {
         b.disabled = false;
         b.textContent = "Send my PDF expense report";
       }

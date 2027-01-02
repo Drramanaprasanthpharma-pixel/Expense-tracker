@@ -12,6 +12,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const rupees = (n: number) => "INR " + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const safe = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+// Standard PDF fonts cannot encode characters such as the rupee sign, Tamil or emoji.
+const pdfText = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF\u2013\u2014]/g, "?");
 function base64(bytes: Uint8Array) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -58,7 +60,7 @@ Deno.serve(async (req: Request) => {
       const recipients = (mr.data || []).map((m: any) => ({ email: String(m.ga_profiles?.email || "").trim().toLowerCase(), name: String(m.ga_profiles?.full_name || "Group member") })).filter((m: any) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email));
       if (!recipients.length) return json({ error: "No active group members have a valid email address." }, 400);
       const pdf = await PDFDocument.create(); const page = pdf.addPage([595.28, 841.89]); const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-      let y = 790; const draw = (s: string, size = 10, strong = false) => { if (y < 45) return; page.drawText(s.slice(0, 100), { x: 42, y, size, font: strong ? bold : font, color: rgb(0.08, 0.13, 0.22) }); y -= size + 8; };
+      let y = 790; const draw = (s: string, size = 10, strong = false) => { if (y < 45) return; page.drawText(pdfText(s).slice(0, 100), { x: 42, y, size, font: strong ? bold : font, color: rgb(0.08, 0.13, 0.22) }); y -= size + 8; };
       const expenses = er.data || []; const total = expenses.reduce((n: number, e: any) => n + Number(e.amount || 0), 0);
       draw("GROUP EXPENSE REPORT", 18, true); draw(String(gr.data.name), 13, true); draw("Expense date: " + expenseDate); draw("Total: " + rupees(total) + " | Expenses: " + expenses.length, 11, true);
       for (const e of expenses) { draw(rupees(Number(e.amount)) + " | " + String(e.description || "Expense"), 10, true); draw(String(e.category || "Other") + " | Paid by " + (e.paid_by === user.id ? "you" : "group member"), 9); }
@@ -113,7 +115,7 @@ Deno.serve(async (req: Request) => {
     let y = 800;
     const line = (text: string, size = 10, isBold = false, color = ink) => {
       if (y < 48) return;
-      page.drawText(text.slice(0, 105), { x: 42, y, size, font: isBold ? bold : font, color });
+      page.drawText(pdfText(text).slice(0, 105), { x: 42, y, size, font: isBold ? bold : font, color });
       y -= size + 7;
     };
     line("EXPENSE TRACKER", 19, true, green);
