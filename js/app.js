@@ -59,7 +59,7 @@
   function closeSheet() { var o = $("#sheet"); if (o) o.remove(); }
   function paySheet(d) {
     var to = D.names[d.to] || {}, g = D.groups.find(function (x) { return x.id === d.g; });
-    var mobile = /^\\+91([6-9]\\d{9})$/.exec(to.phone || "");
+    var mobile = /^\+91([6-9]\d{9})$/.exec(to.phone || "");
     closeSheet();
     document.body.insertAdjacentHTML("beforeend", "<div class='ov' id='sheet'><div class='mod' role='dialog' aria-modal='true' aria-label='Pay'>" +
       "<div class='sec'><h3>Pay " + esc(to.full_name || "friend") + "</h3><button data-act='close'>Close</button></div><p class='mu'>" + esc(g.name) + "</p>" +
@@ -76,7 +76,7 @@
     var vpa = b.dataset.vpa, amt = +$("#pamt").value;
     if (!(amt >= 1) || !Number.isFinite(amt)) return toast("Enter an amount of at least ₹1", true);
     if (!vpa) {
-      var phone = String(b.dataset.phone || "").replace(/\\D/g, "");
+      var phone = String(b.dataset.phone || "").replace(/\D/g, "");
       if (phone.length < 10) return toast("No valid mobile number is saved for this member.", true);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(phone).then(function () { toast("Number " + phone + " copied. Select the recipient and enter ₹" + amt.toFixed(2) + "."); })
