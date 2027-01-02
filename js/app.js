@@ -209,7 +209,7 @@
     },
     changeEmail: async function (v) {
       var email = String(v.new_email || "").trim().toLowerCase();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email) || email.length > 254) throw new Error("Enter a valid email address.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) throw new Error("Enter a valid email address.");
       if (email === String(me.email || "").toLowerCase()) throw new Error("That is already your current email address.");
       ok(await sb.auth.updateUser({ email: email }));
       return "Confirmation email sent to " + email + ". Your email address will change after verification.";
