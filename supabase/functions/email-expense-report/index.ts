@@ -27,11 +27,11 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const resendKey = Deno.env.get("RESEND_API_KEY");
+  const brevoKey = Deno.env.get("BREVO_API_KEY");
   const fromEmail = Deno.env.get("REPORT_FROM_EMAIL");
   if (!url || !anonKey || !serviceKey) return json({ error: "Report service is not configured." }, 503);
-  if (!resendKey || !fromEmail) return json({
-    error: "Email delivery is not configured yet. Add RESEND_API_KEY and REPORT_FROM_EMAIL to Supabase Edge Function secrets.",
+  if (!brevoKey || !fromEmail) return json({
+    error: "Email delivery is not configured yet. Add BREVO_API_KEY and REPORT_FROM_EMAIL to Supabase Edge Function secrets.",
     setup_required: true,
   }, 503);
 
@@ -46,6 +46,28 @@ Deno.serve(async (req: Request) => {
     if (!recipient) return json({ error: "Add and verify an email address in Profile before requesting a report." }, 400);
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const requestBody = await req.json().catch(() => ({}));
+    if (requestBody.group_id || requestBody.expense_date) {
+      const groupId = String(requestBody.group_id || "");
+      const expenseDate = String(requestBody.expense_date || "");
+      if (!groupId || !/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) return json({ error: "Choose a group and valid expense date." }, 400);
+      const { data: member, error: memberError } = await admin.from("ga_group_members").select("user_id").eq("group_id", groupId).eq("user_id", user.id).eq("active", true).maybeSingle();
+      if (memberError) throw memberError; if (!member) return json({ error: "You must be an active group member." }, 403);
+      const [gr, mr, er] = await Promise.all([admin.from("ga_groups").select("id,name").eq("id", groupId).maybeSingle(), admin.from("ga_group_members").select("user_id,ga_profiles(full_name,email)").eq("group_id", groupId).eq("active", true), admin.from("ga_group_expenses").select("id,paid_by,amount,category,description,spent_on").eq("group_id", groupId).eq("spent_on", expenseDate).order("id")]);
+      if (gr.error) throw gr.error; if (mr.error) throw mr.error; if (er.error) throw er.error; if (!gr.data) return json({ error: "Group not found." }, 404);
+      const recipients = (mr.data || []).map((m: any) => ({ email: String(m.ga_profiles?.email || "").trim().toLowerCase(), name: String(m.ga_profiles?.full_name || "Group member") })).filter((m: any) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email));
+      if (!recipients.length) return json({ error: "No active group members have a valid email address." }, 400);
+      const pdf = await PDFDocument.create(); const page = pdf.addPage([595.28, 841.89]); const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+      let y = 790; const draw = (s: string, size = 10, strong = false) => { if (y < 45) return; page.drawText(s.slice(0, 100), { x: 42, y, size, font: strong ? bold : font, color: rgb(0.08, 0.13, 0.22) }); y -= size + 8; };
+      const expenses = er.data || []; const total = expenses.reduce((n: number, e: any) => n + Number(e.amount || 0), 0);
+      draw("GROUP EXPENSE REPORT", 18, true); draw(String(gr.data.name), 13, true); draw("Expense date: " + expenseDate); draw("Total: " + rupees(total) + " | Expenses: " + expenses.length, 11, true);
+      for (const e of expenses) { draw(rupees(Number(e.amount)) + " | " + String(e.description || "Expense"), 10, true); draw(String(e.category || "Other") + " | Paid by " + (e.paid_by === user.id ? "you" : "group member"), 9); }
+      if (!expenses.length) draw("No expenses were recorded for this date.");
+      const attachment = base64(await pdf.save()); const failed: string[] = [];
+      for (const r of recipients) { const sent = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": brevoKey, "Content-Type": "application/json" }, body: JSON.stringify({ sender: { email: fromEmail }, to: [{ email: r.email, name: r.name }], subject: "Group expense report - " + gr.data.name + " - " + expenseDate, htmlContent: "<p>Attached is the expense report for " + safe(gr.data.name) + " on " + safe(expenseDate) + ".</p>", attachment: [{ name: "group-expense-report-" + expenseDate + ".pdf", content: attachment }] }) }); if (!sent.ok) { console.error("Brevo error", sent.status, await sent.text()); failed.push(r.email); } }
+      if (failed.length) return json({ error: "Some emails could not be sent.", sent_count: recipients.length - failed.length, failed_count: failed.length }, 502);
+      return json({ success: true, recipient_count: recipients.length, expense_count: expenses.length, expense_date: expenseDate });
+    }
     const { data: profile, error: profileError } = await admin.from("ga_profiles")
       .select("full_name,email").eq("id", user.id).maybeSingle();
     if (profileError) throw profileError;
@@ -145,16 +167,16 @@ Deno.serve(async (req: Request) => {
     ];
     const html = "<h2>Your Expense Tracker report</h2><p>Hello " + safe(profileName) + ",</p><p>Your requested report is attached as a PDF.</p><ul>" +
       summary.map(x => "<li>" + safe(x) + "</li>").join("") + "</ul><p>Generated securely from your Expense Tracker account.</p>";
-    const mail = await fetch("https://api.resend.com/emails", {
+    const mail = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
-      headers: { Authorization: "Bearer " + resendKey, "Content-Type": "application/json" },
+      headers: { "api-key": brevoKey, "Content-Type": "application/json", "accept": "application/json" },
       body: JSON.stringify({
-        from: fromEmail,
-        to: [recipient],
+        sender: { email: fromEmail },
+        to: [{ email: recipient }],
         subject: "Your Expense Tracker report",
-        html,
-        text: "Your Expense Tracker report is attached.\n\n" + summary.join("\n"),
-        attachments: [{ filename: "expense-report.pdf", content: base64(pdfBytes) }],
+        htmlContent: html,
+        textContent: "Your Expense Tracker report is attached.\n\n" + summary.join("\n"),
+        attachment: [{ name: "expense-report.pdf", content: base64(pdfBytes) }],
       }),
     });
     const mailResult = await mail.json().catch(() => ({}));
