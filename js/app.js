@@ -289,7 +289,7 @@
     if (a === "delgroup") {
       var dg = D.groups.find(function (x) { return x.id === id; });
       if (!confirm("Delete \"" + dg.name + "\" for every member? All its expenses and settlements will be erased. This cannot be undone." +
-        (dg.pay.length ? "\\n\\nWarning: this group still has unsettled balances." : ""))) return;
+        (dg.pay.length ? "\n\nWarning: this group still has unsettled balances." : ""))) return;
     }
     b.disabled = true;
     try {
