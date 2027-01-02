@@ -205,7 +205,7 @@
     },
     profile: async function (v) {
       var upi = (v.upi_id || "").trim();
-      if (upi && !/^[\\w.-]{2,256}@[\\w.-]{2,64}$/.test(upi)) throw new Error("Enter a valid UPI ID, e.g. name@bank");
+      if (upi && !/^[\w.-]{2,256}@[\w.-]{2,64}$/.test(upi)) throw new Error("Enter a valid UPI ID, e.g. name@bank");
       ok(await sb.from("ga_profiles").update({ full_name: v.full_name.trim(), upi_id: upi || null }).eq("id", me.id));
       return "Profile saved";
     },
