@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
     const paidByMeAmount = paidByMe;
     const settledPaid = settlements.filter(s => s.from_user === user.id).reduce((n, s) => n + Number(s.amount || 0), 0);
     const settledReceived = settlements.filter(s => s.to_user === user.id).reduce((n, s) => n + Number(s.amount || 0), 0);
-    const netBalance = paidByMeAmount - shareForMe + settledReceived - settledPaid;
+    const netBalance = paidByMeAmount - shareForMe + settledPaid - settledReceived;
 
     const pdf = await PDFDocument.create();
     const page = pdf.addPage([595.28, 841.89]);
