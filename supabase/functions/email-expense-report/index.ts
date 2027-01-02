@@ -1,6 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -10,15 +9,7 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...cors, "Content-Type": "application/json" },
 });
-const rupees = (n: number) => "INR " + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const safe = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-// Standard PDF fonts cannot encode characters such as the rupee sign, Tamil or emoji.
-const pdfText = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF\u2013\u2014]/g, "?");
-function base64(bytes: Uint8Array) {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
-}
+const rupees = (n: number) => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -59,14 +50,17 @@ Deno.serve(async (req: Request) => {
       if (gr.error) throw gr.error; if (mr.error) throw mr.error; if (er.error) throw er.error; if (!gr.data) return json({ error: "Group not found." }, 404);
       const recipients = (mr.data || []).map((m: any) => ({ email: String(m.ga_profiles?.email || "").trim().toLowerCase(), name: String(m.ga_profiles?.full_name || "Group member") })).filter((m: any) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email));
       if (!recipients.length) return json({ error: "No active group members have a valid email address." }, 400);
-      const pdf = await PDFDocument.create(); const page = pdf.addPage([595.28, 841.89]); const font = await pdf.embedFont(StandardFonts.Helvetica); const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-      let y = 790; const draw = (s: string, size = 10, strong = false) => { if (y < 45) return; page.drawText(pdfText(s).slice(0, 100), { x: 42, y, size, font: strong ? bold : font, color: rgb(0.08, 0.13, 0.22) }); y -= size + 8; };
       const expenses = er.data || []; const total = expenses.reduce((n: number, e: any) => n + Number(e.amount || 0), 0);
-      draw("GROUP EXPENSE REPORT", 18, true); draw(String(gr.data.name), 13, true); draw("Expense date: " + expenseDate); draw("Total: " + rupees(total) + " | Expenses: " + expenses.length, 11, true);
-      for (const e of expenses) { draw(rupees(Number(e.amount)) + " | " + String(e.description || "Expense"), 10, true); draw(String(e.category || "Other") + " | Paid by " + (e.paid_by === user.id ? "you" : "group member"), 9); }
-      if (!expenses.length) draw("No expenses were recorded for this date.");
-      const attachment = base64(await pdf.save()); const failed: string[] = [];
-      for (const r of recipients) { const sent = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": brevoKey, "Content-Type": "application/json" }, body: JSON.stringify({ sender: { email: fromEmail }, to: [{ email: r.email, name: r.name }], subject: "Group expense report - " + gr.data.name + " - " + expenseDate, htmlContent: "<p>Attached is the expense report for " + safe(gr.data.name) + " on " + safe(expenseDate) + ".</p>", attachment: [{ name: "group-expense-report-" + expenseDate + ".pdf", content: attachment }] }) }); if (!sent.ok) { console.error("Brevo error", sent.status, await sent.text()); failed.push(r.email); } }
+      // Include former members so their past payments still show a name.
+      const everyone = await admin.from("ga_group_members").select("user_id,ga_profiles(full_name)").eq("group_id", groupId);
+      if (everyone.error) throw everyone.error;
+      const names = new Map((everyone.data || []).map((m: any) => [m.user_id, String(m.ga_profiles?.full_name || "Group member")]));
+      const lines = ["GROUP EXPENSE REPORT", "", "Group: " + gr.data.name, "Expense date: " + expenseDate, "Total: " + rupees(total), "Number of expenses: " + expenses.length, ""];
+      expenses.forEach((e: any, i: number) => lines.push((i + 1) + ". " + String(e.description || "Expense") + " - " + rupees(Number(e.amount)), "   " + String(e.category || "Other") + " | Paid by " + (names.get(e.paid_by) || "Group member")));
+      if (!expenses.length) lines.push("No expenses were recorded for this date.");
+      const textContent = lines.join("\n");
+      const failed: string[] = [];
+      for (const r of recipients) { const sent = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": brevoKey, "Content-Type": "application/json" }, body: JSON.stringify({ sender: { email: fromEmail }, to: [{ email: r.email, name: r.name }], subject: "Group expense report - " + gr.data.name + " - " + expenseDate, textContent }) }); if (!sent.ok) { console.error("Brevo error", sent.status, await sent.text()); failed.push(r.email); } }
       if (failed.length) return json({ error: "Some emails could not be sent.", sent_count: recipients.length - failed.length, failed_count: failed.length }, 502);
       return json({ success: true, recipient_count: recipients.length, expense_count: expenses.length, expense_date: expenseDate });
     }
@@ -107,68 +101,38 @@ Deno.serve(async (req: Request) => {
     const settledReceived = settlements.filter(s => s.to_user === user.id).reduce((n, s) => n + Number(s.amount || 0), 0);
     const netBalance = paidByMeAmount - shareForMe + settledPaid - settledReceived;
 
-    const pdf = await PDFDocument.create();
-    const page = pdf.addPage([595.28, 841.89]);
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
-    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-    const ink = rgb(0.08, 0.13, 0.22), muted = rgb(0.38, 0.43, 0.50), green = rgb(0.02, 0.58, 0.40);
-    let y = 800;
-    const line = (text: string, size = 10, isBold = false, color = ink) => {
-      if (y < 48) return;
-      page.drawText(pdfText(text).slice(0, 105), { x: 42, y, size, font: isBold ? bold : font, color });
-      y -= size + 7;
-    };
-    line("EXPENSE TRACKER", 19, true, green);
-    line("Expense report", 15, true);
-    line("Prepared for: " + profileName, 10, true);
-    line("Email: " + recipient, 9, false, muted);
-    line("Generated: " + new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " (IST)", 9, false, muted);
-    y -= 8;
-    line("SUMMARY", 12, true, green);
-    line("Total recorded group expenses: " + rupees(totalExpense), 10, true);
-    line("Expenses paid by you: " + rupees(paidByMe), 10);
-    line("Your allocated shares: " + rupees(shareForMe), 10);
-    line("Settlements paid: " + rupees(settledPaid) + " | received: " + rupees(settledReceived), 10);
-    line("Net position (positive means you are ahead): " + rupees(netBalance), 10, true);
-    y -= 8;
-    line("GROUP BREAKDOWN", 12, true, green);
-    if (!groups.length) line("You are not currently an active member of any group.", 10, false, muted);
-    for (const group of groups) {
-      const ge = expenses.filter(e => e.group_id === group.id);
-      const gt = ge.reduce((n, e) => n + Number(e.amount || 0), 0);
-      line(String(group.name) + " — " + ge.length + " expenses — " + rupees(gt), 10, true);
-    }
-    y -= 8;
-    line("EXPENSE DETAILS", 12, true, green);
-    if (!expenses.length) line("No group expenses recorded yet.", 10, false, muted);
-    for (const e of expenses) {
-      line(String(e.spent_on) + " | " + String(groupName.get(e.group_id) || "Group") + " | " + rupees(Number(e.amount)), 9, true);
-      line(String(e.description || "Expense") + " (" + String(e.category || "Other") + ")" +
-        (e.paid_by === user.id ? " — paid by you" : " — paid by another member"), 9, false, muted);
-      const mine = (byExpense.get(e.id) || []).find(s => s.user_id === user.id);
-      if (mine) line("Your share: " + rupees(Number(mine.share)), 8, false, muted);
-    }
-    y -= 8;
-    line("SETTLEMENT HISTORY", 12, true, green);
-    if (!settlements.length) line("No settlements recorded.", 9, false, muted);
-    for (const s of settlements) {
-      line(String(s.settled_on) + " | " + String(groupName.get(s.group_id) || "Group") + " | " + rupees(Number(s.amount)) +
-        (s.from_user === user.id ? " paid by you" : s.to_user === user.id ? " received by you" : ""), 9);
-    }
-    line("This report includes group records visible to your active memberships.", 8, false, muted);
-    const pdfBytes = await pdf.save();
-    const summary = [
+    const lines = [
+      "EXPENSE REPORT", "",
+      "Prepared for: " + profileName,
+      "Generated: " + new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " (IST)", "",
+      "SUMMARY",
       "Total recorded group expenses: " + rupees(totalExpense),
       "Expenses paid by you: " + rupees(paidByMe),
       "Your allocated shares: " + rupees(shareForMe),
       "Settlements paid: " + rupees(settledPaid),
       "Settlements received: " + rupees(settledReceived),
-      "Net position: " + rupees(netBalance),
-      "Active groups: " + groups.length,
-      "Expense entries: " + expenses.length,
+      "Net position (positive means you are ahead): " + rupees(netBalance), "",
+      "GROUP BREAKDOWN",
     ];
-    const html = "<h2>Your Expense Tracker report</h2><p>Hello " + safe(profileName) + ",</p><p>Your requested report is attached as a PDF.</p><ul>" +
-      summary.map(x => "<li>" + safe(x) + "</li>").join("") + "</ul><p>Generated securely from your Expense Tracker account.</p>";
+    if (!groups.length) lines.push("You are not currently an active member of any group.");
+    for (const group of groups) {
+      const ge = expenses.filter(e => e.group_id === group.id);
+      lines.push(group.name + " - " + ge.length + " expenses - " + rupees(ge.reduce((n, e) => n + Number(e.amount || 0), 0)));
+    }
+    lines.push("", "EXPENSE DETAILS");
+    if (!expenses.length) lines.push("No group expenses recorded yet.");
+    for (const e of expenses) {
+      lines.push(e.spent_on + " | " + (groupName.get(e.group_id) || "Group") + " | " + rupees(Number(e.amount)),
+        "   " + (e.description || "Expense") + " (" + (e.category || "Other") + ")" + (e.paid_by === user.id ? " - paid by you" : " - paid by another member"));
+      const mine = (byExpense.get(e.id) || []).find(s => s.user_id === user.id);
+      if (mine) lines.push("   Your share: " + rupees(Number(mine.share)));
+    }
+    lines.push("", "SETTLEMENT HISTORY");
+    if (!settlements.length) lines.push("No settlements recorded.");
+    for (const s of settlements) {
+      lines.push(s.settled_on + " | " + (groupName.get(s.group_id) || "Group") + " | " + rupees(Number(s.amount)) +
+        (s.from_user === user.id ? " paid by you" : s.to_user === user.id ? " received by you" : ""));
+    }
     const mail = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: { "api-key": brevoKey, "Content-Type": "application/json", "accept": "application/json" },
@@ -176,9 +140,7 @@ Deno.serve(async (req: Request) => {
         sender: { email: fromEmail },
         to: [{ email: recipient }],
         subject: "Your Expense Tracker report",
-        htmlContent: html,
-        textContent: "Your Expense Tracker report is attached.\n\n" + summary.join("\n"),
-        attachment: [{ name: "expense-report.pdf", content: base64(pdfBytes) }],
+        textContent: lines.join("\n"),
       }),
     });
     const mailResult = await mail.json().catch(() => ({}));

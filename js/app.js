@@ -163,8 +163,8 @@
         field("New email address", "new_email", "email", "", "required maxlength='254' autocomplete='email'") +
         "<p class='mu'>Supabase will send a confirmation email. Your account keeps its current email until the new address is verified.</p>" +
         "<button class='btn'>Send confirmation email</button></form>") +
-      card("<h3>Email expense report</h3><p class='mu'>Generate a PDF of your group expenses, your shares, settlements and balance summary, and email it to your verified account address.</p>" +
-        "<button class='btn full' data-act='report'>Send my PDF expense report</button><p class='mu'>Reports are sent only when you request them.</p>") +
+      card("<h3>Email expense report</h3><p class='mu'>Email a text summary of your group expenses, shares, settlements and balance to your verified account address.</p>" +
+        "<button class='btn full' data-act='report'>Send my expense report</button><p class='mu'>Reports are sent only when you request them.</p>") +
       btn("deleteaccount", "", "Delete account", "ghost") + btn("logout", "", "Log out");
   }
   function authPage() {
@@ -253,7 +253,7 @@
     if (a === "groupreport") {
       var reportDate = $("#group-report-date").value;
       if (!reportDate) return toast("Choose an expense date first.", true);
-      if (!confirm("Send this group PDF for " + reportDate + " to all active members?")) return;
+      if (!confirm("Send this group report for " + reportDate + " to all active members?")) return;
       b.disabled = true; b.textContent = "Preparing and sending…";
       try { var sent = await sb.functions.invoke("email-expense-report", { body: { group_id: id, expense_date: reportDate } }); if (sent.error) throw sent.error; toast("Report sent to " + sent.data.recipient_count + " group members."); }
       catch (e) { toast(await fnError(e, "Could not send group report."), true); }
@@ -261,14 +261,14 @@
     }
     if (a === "report") {
       b.disabled = true;
-      b.textContent = "Preparing PDF and sending…";
+      b.textContent = "Preparing and sending…";
       try {
         var report = await sb.functions.invoke("email-expense-report");
         if (report.error) throw report.error;
         toast("Expense report sent to " + ((report.data && report.data.email) || "your email") + ".");
       } catch (e) { toast(await fnError(e, "Could not send the expense report. Please try again."), true); } finally {
         b.disabled = false;
-        b.textContent = "Send my PDF expense report";
+        b.textContent = "Send my expense report";
       }
       return;
     }
